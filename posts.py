@@ -1,4 +1,4 @@
-"""Three daily profile spotlights from approape.ro, including WhatsApp-confirmed contacts.
+"""Seven daily profile spotlights from approape.ro, including profile service and contact details.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,11 +16,11 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Three profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
+# Seven profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
 DAY_START_HOUR = 10
 DAY_END_HOUR = 1
-POSTS_PER_DAY = 3
-POST_HOURS = (11, 16, 21)
+POSTS_PER_DAY = 7
+POST_HOURS = (11, 13, 15, 17, 19, 21, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -39,6 +39,9 @@ class Profile:
     photo: str
     created_at: datetime | None = None
     whatsapp_confirmed: bool = False
+    non_stop: bool = False
+    services: list[str] | None = None
+    face_deplasari: bool = False
 
 
 # ------------------------------------------------------------
@@ -52,7 +55,7 @@ def _in_day_window(moment):
 
 
 def next_post_time(now, posts_today=0, rng=random):
-    """Return the next daily spotlight slot: approximately 11:00, 16:00 and 21:00 Bucharest time."""
+    """Return the next of seven daily spotlight slots in Bucharest time."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(hour=POST_HOURS[0], minute=0, second=0, microsecond=0)
@@ -105,8 +108,16 @@ def profile_caption(kind, profile):
         "top": "🏆 Profil popular săptămâna trecută",
         "recommended": "❤️ Profil recomandat approape.ro",
     }[kind]
-    contact = "\n📲 Contact WhatsApp confirmat" if profile.whatsapp_confirmed else ""
-    return f'{heading}\n<b>{name}</b>{where}{contact}\n<a href="{profile_url(profile)}">Ia legătura cu ea</a>'
+    services = profile.services or []
+    service_line = f"\n💋 {html.escape(services[0])}" if services else ""
+    travel_line = "\n🚗 Face deplasări" if profile.face_deplasari else ""
+    nonstop_line = "\n⏰ Non-stop" if profile.non_stop else ""
+    contact = "\n📲 Confirmare WhatsApp" if profile.whatsapp_confirmed else ""
+    return (
+        f"{heading}\n<b>{name}{where}</b>"
+        f"{travel_line}{nonstop_line}{service_line}{contact}"
+        f'\n<a href="{profile_url(profile)}">Ia legătura cu ea</a>'
+    )
 
 
 # ------------------------------------------------------------
@@ -142,6 +153,43 @@ def first_photo(fields):
     return ""
 
 
+def _service_key(value):
+    normalized = str(value or "").lower().translate(str.maketrans({
+        "ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t", "ţ": "t",
+    }))
+    return re.sub(r"[^a-z0-9]+", "", normalized)
+
+
+def profile_services(raw_services):
+    """Return selected public services with Telegram-specific display labels."""
+    if not isinstance(raw_services, list):
+        return []
+    labels = {"duo": "3some", "threesome": "3some", "3some": "3some", "anal": "Full"}
+    output, seen = [], set()
+    for raw in raw_services:
+        if not isinstance(raw, str):
+            continue
+        value = re.sub(r"[-_]+", " ", raw).strip()
+        if not value:
+            continue
+        key = _service_key(value)
+        if key in {"deplasare", "deplasari"}:
+            continue
+        label = labels.get(key, value)
+        if label.casefold() not in seen:
+            seen.add(label.casefold())
+            output.append(label)
+            break
+    return output
+
+
+def has_travel_option(raw_services):
+    """Travel is represented by the Deplasări service in the public profile."""
+    if not isinstance(raw_services, list):
+        return False
+    return any(_service_key(value) in {"deplasare", "deplasari"}
+               for value in raw_services if isinstance(value, str))
+
 def profile_from_fields(fields):
     slug = str(fields.get("slug") or "").strip()
     if not slug:
@@ -154,6 +202,9 @@ def profile_from_fields(fields):
         photo=first_photo(fields),
         created_at=fields.get("createdAt"),
         whatsapp_confirmed=fields.get("whatsappConfirmed") is True,
+        non_stop=(fields.get("ownerIsNonStop") if fields.get("ownerIsNonStop") is not None else fields.get("isNonStop")) is True,
+        services=profile_services(fields.get("services")),
+        face_deplasari=has_travel_option(fields.get("services")),
     )
 
 
@@ -205,7 +256,7 @@ def sitemap_paths(xml):
 QUERY_FIELDS = ["slug", "displayName", "role", "photos", "photoURL", "profilePhotoUrl", "photoUrl",
                 "bio", "citySlug", "address", "currentCity", "creatorCity", "createdAt", "isActive",
                 "isHidden", "isDeleted", "banned", "suspended", "disabled", "deletedAt", "status",
-                "profileStatus", "visibility", "awayMode", "awayUntil", "source", "whatsappConfirmed", "updatedAt"]
+                "profileStatus", "visibility", "awayMode", "awayUntil", "source", "whatsappConfirmed", "isNonStop", "ownerIsNonStop", "services", "updatedAt"]
 
 
 FIRESTORE_COLLECTION = (

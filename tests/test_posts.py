@@ -22,17 +22,18 @@ class FixedRandom:
         return items[0]
 
 
-def test_three_daily_slots_are_bucharest_local_time():
+def test_seven_daily_slots_are_bucharest_local_time():
     now = local(10)
-    assert posts.next_post_time(now, 0, FixedRandom(0)) == local(11)
-    assert posts.next_post_time(now, 1, FixedRandom(0)) == local(16)
-    assert posts.next_post_time(now, 2, FixedRandom(0)) == local(21)
-    assert posts.next_post_time(now, 3, FixedRandom(0)) == local(11, day=6)
+    expected_hours = (11, 13, 15, 17, 19, 21, 23)
+    for index, hour in enumerate(expected_hours):
+        assert posts.next_post_time(now, index, FixedRandom(0)) == local(hour)
+    assert posts.next_post_time(now, 7, FixedRandom(0)) == local(11, day=6)
 
 
 def test_late_start_moves_to_next_remaining_slot_without_backfill_burst():
-    assert posts.next_post_time(local(17), 0, FixedRandom(0)) == local(21)
-    assert posts.next_post_time(local(22), 0, FixedRandom(0)) == local(11, day=6)
+    assert posts.next_post_time(local(17), 0, FixedRandom(0)) == local(19)
+    assert posts.next_post_time(local(22), 0, FixedRandom(0)) == local(23)
+    assert posts.next_post_time(local(23, 30), 0, FixedRandom(0)) == local(11, day=6)
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():
@@ -80,18 +81,52 @@ def test_old_or_photoless_profiles_are_not_new():
 
 def test_caption_marks_confirmed_contact_and_tracks_the_link():
     caption = posts.profile_caption("new", profile("/creatoare/ana", confirmed=True))
-    assert "Contact WhatsApp confirmat" in caption
+    assert "Confirmare WhatsApp" in caption
     assert '<a href="https://www.approape.ro/creatoare/ana?utm_source=telegram' in caption
     assert "Ia legătura cu ea</a>" in caption
     assert "❤️ Profil nou" in caption
 
 
+def test_caption_includes_service_travel_nonstop_and_confirmation_only_when_present():
+    p = profile("/escorte/alina", confirmed=True)
+    p.services = ["3some"]
+    p.face_deplasari = True
+    p.non_stop = True
+    caption = posts.profile_caption("recommended", p)
+    assert "🚗 Face deplasări" in caption
+    assert "⏰ Non-stop" in caption
+    assert "💋 3some" in caption
+    assert "📲 Confirmare WhatsApp" in caption
+
+    p.services = []
+    p.face_deplasari = False
+    p.non_stop = False
+    p.whatsapp_confirmed = False
+    caption = posts.profile_caption("recommended", p)
+    assert "Face deplasări" not in caption
+    assert "Non-stop" not in caption
+    assert "💋" not in caption
+    assert "Confirmare WhatsApp" not in caption
+
+
+def test_service_labels_map_duo_to_3some_and_anal_to_full_and_keep_first_only():
+    assert posts.profile_services(["Duo", "Masaj", "Anal"]) == ["3some"]
+    assert posts.profile_services(["Anal", "Duo"]) == ["Full"]
+    assert posts.profile_services(["Deplasări", "Masaj", "Anal"]) == ["Masaj"]
+    assert posts.has_travel_option(["Masaj", "Deplasări"])
+    assert not posts.has_travel_option(["Masaj", "Anal"])
+    assert posts.profile_services(None) == []
+
 def test_firestore_fields_become_a_profile():
     fields = {"slug": "ana", "role": "creatoare", "displayName": " Ana ", "currentCity": "Iași",
-              "photos": [{"url": "https://x/1.webp"}, "https://x/2.webp"], "whatsappConfirmed": True}
+              "photos": [{"url": "https://x/1.webp"}, "https://x/2.webp"], "whatsappConfirmed": True,
+              "isNonStop": False, "ownerIsNonStop": True, "services": ["Duo", "Masaj", "Anal", "Deplasări"]}
     p = posts.profile_from_fields(fields)
     assert (p.path, p.name, p.city, p.photo, p.whatsapp_confirmed) == (
         "/creatoare/ana", "Ana", "Iași", "https://x/1.webp", True)
+    assert p.non_stop is True
+    assert p.services == ["3some"]
+    assert p.face_deplasari is True
 
 
 def eligible_fields(**overrides):

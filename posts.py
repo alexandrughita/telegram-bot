@@ -142,6 +142,43 @@ def first_photo(fields):
     return ""
 
 
+def _service_key(value):
+    normalized = str(value or "").lower().translate(str.maketrans({
+        "ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t", "ţ": "t",
+    }))
+    return re.sub(r"[^a-z0-9]+", "", normalized)
+
+
+def profile_services(raw_services):
+    """Return selected public services with Telegram-specific display labels."""
+    if not isinstance(raw_services, list):
+        return []
+    labels = {"duo": "3some", "threesome": "3some", "3some": "3some",
+              "full": "Servicii totale", "total": "Servicii totale"}
+    output, seen = [], set()
+    for raw in raw_services:
+        if not isinstance(raw, str):
+            continue
+        value = re.sub(r"[-_]+", " ", raw).strip()
+        if not value:
+            continue
+        key = _service_key(value)
+        if key in {"deplasare", "deplasari"}:
+            continue
+        label = labels.get(key, value)
+        if label.casefold() not in seen:
+            seen.add(label.casefold())
+            output.append(label)
+    return output
+
+
+def has_travel_option(raw_services):
+    """Travel is represented by the Deplasări service in the public profile."""
+    if not isinstance(raw_services, list):
+        return False
+    return any(_service_key(value) in {"deplasare", "deplasari"}
+               for value in raw_services if isinstance(value, str))
+
 def profile_from_fields(fields):
     slug = str(fields.get("slug") or "").strip()
     if not slug:

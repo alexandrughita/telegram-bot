@@ -80,7 +80,7 @@ def test_old_or_photoless_profiles_are_not_new():
 
 def test_caption_marks_confirmed_contact_and_tracks_the_link():
     caption = posts.profile_caption("new", profile("/creatoare/ana", confirmed=True))
-    assert "Contact WhatsApp confirmat" in caption
+    assert "Confirmare WhatsApp" in caption
     assert '<a href="https://www.approape.ro/creatoare/ana?utm_source=telegram' in caption
     assert "Ia legătura cu ea</a>" in caption
     assert "❤️ Profil nou" in caption

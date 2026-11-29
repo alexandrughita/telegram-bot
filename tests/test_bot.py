@@ -638,7 +638,10 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
             return target
 
     monkeypatch.setattr(bot, "datetime", Clock)
-    run(env.store.set_time("next_post_at", target.replace(hour=21)))
+    old_slot = target.astimezone(posts.LOCAL_TZ).replace(
+        hour=21, minute=0, second=0, microsecond=0
+    ).astimezone(timezone.utc)
+    run(env.store.set_time("next_post_at", old_slot))
     run(bot.run_tick(env.bot))
 
     assert env.bot.send_photo.await_count == 1

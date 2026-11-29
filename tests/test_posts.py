@@ -23,17 +23,20 @@ class FixedRandom:
 
 
 def test_seven_daily_slots_are_bucharest_local_time():
-    now = local(10)
-    expected_hours = (11, 13, 15, 17, 19, 21, 23)
-    for index, hour in enumerate(expected_hours):
-        assert posts.next_post_time(now, index, FixedRandom(0)) == local(hour)
-    assert posts.next_post_time(now, 7, FixedRandom(0)) == local(11, day=6)
+    schedule = ((10, 0, 11), (11, 21, 13), (13, 21, 15), (15, 21, 17),
+                (17, 21, 19), (19, 21, 21), (21, 21, 23))
+    for current_hour, current_minute, expected_hour in schedule:
+        assert posts.next_post_time(local(current_hour, current_minute)) == local(expected_hour)
+    assert posts.next_post_time(local(23, 21)) == local(11, day=6)
+    assert posts.next_post_time(local(10), 7) == local(11, day=6)
 
 
-def test_late_start_moves_to_next_remaining_slot_without_backfill_burst():
-    assert posts.next_post_time(local(17), 0, FixedRandom(0)) == local(19)
-    assert posts.next_post_time(local(22), 0, FixedRandom(0)) == local(23)
-    assert posts.next_post_time(local(23, 30), 0, FixedRandom(0)) == local(11, day=6)
+def test_fixed_slots_have_a_twenty_minute_grace_and_no_random_delay():
+    assert posts.next_post_time(local(19, 15)) == local(19)
+    assert posts.next_post_time(local(19, 21)) == local(21)
+    assert posts.next_post_time(local(17, 21)) == local(19)
+    assert posts.next_post_time(local(22)) == local(23)
+    assert posts.next_post_time(local(23, 30)) == local(11, day=6)
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():
@@ -83,7 +86,8 @@ def test_caption_marks_confirmed_contact_and_tracks_the_link():
     caption = posts.profile_caption("new", profile("/creatoare/ana", confirmed=True))
     assert "Confirmare WhatsApp" in caption
     assert '<a href="https://www.approape.ro/creatoare/ana?utm_source=telegram' in caption
-    assert "Ia legătura cu ea</a>" in caption
+    assert "Ia legătura cu ea" not in caption
+    assert "<a href=" not in caption
     assert "❤️ Profil nou" in caption
 
 

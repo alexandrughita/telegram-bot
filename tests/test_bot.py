@@ -638,6 +638,8 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
             return target
 
     monkeypatch.setattr(bot, "datetime", Clock)
+    # This test targets the exact 19:00 slot; keep the restored random delay deterministic.
+    monkeypatch.setattr(posts.random, "random", lambda: 0)
     old_slot = target.astimezone(posts.LOCAL_TZ).replace(
         hour=21, minute=0, second=0, microsecond=0
     ).astimezone(timezone.utc)

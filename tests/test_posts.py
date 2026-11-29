@@ -22,17 +22,18 @@ class FixedRandom:
         return items[0]
 
 
-def test_three_daily_slots_are_bucharest_local_time():
+def test_seven_daily_slots_are_bucharest_local_time():
     now = local(10)
-    assert posts.next_post_time(now, 0, FixedRandom(0)) == local(11)
-    assert posts.next_post_time(now, 1, FixedRandom(0)) == local(16)
-    assert posts.next_post_time(now, 2, FixedRandom(0)) == local(21)
-    assert posts.next_post_time(now, 3, FixedRandom(0)) == local(11, day=6)
+    expected_hours = (11, 13, 15, 17, 19, 21, 23)
+    for index, hour in enumerate(expected_hours):
+        assert posts.next_post_time(now, index, FixedRandom(0)) == local(hour)
+    assert posts.next_post_time(now, 7, FixedRandom(0)) == local(11, day=6)
 
 
 def test_late_start_moves_to_next_remaining_slot_without_backfill_burst():
-    assert posts.next_post_time(local(17), 0, FixedRandom(0)) == local(21)
-    assert posts.next_post_time(local(22), 0, FixedRandom(0)) == local(11, day=6)
+    assert posts.next_post_time(local(17), 0, FixedRandom(0)) == local(19)
+    assert posts.next_post_time(local(22), 0, FixedRandom(0)) == local(23)
+    assert posts.next_post_time(local(23, 30), 0, FixedRandom(0)) == local(11, day=6)
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():

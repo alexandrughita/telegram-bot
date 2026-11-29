@@ -86,12 +86,43 @@ def test_caption_marks_confirmed_contact_and_tracks_the_link():
     assert "❤️ Profil nou" in caption
 
 
+def test_caption_includes_hair_services_and_travel_only_when_present():
+    p = profile("/escorte/alina")
+    p.hair_color = "blonda"
+    p.services = ["3some", "Masaj", "Anal", "Servicii totale"]
+    p.face_deplasari = True
+    caption = posts.profile_caption("recommended", p)
+    assert "<b>Ana, blondă, Cluj</b>" in caption
+    assert "🚗 Face deplasări" in caption
+    assert "💋 Face: 3some, Masaj, Anal, Servicii totale" in caption
+
+    p.hair_color = ""
+    p.services = []
+    p.face_deplasari = False
+    caption = posts.profile_caption("recommended", p)
+    assert "Face deplasări" not in caption
+    assert "💋 Face:" not in caption
+    assert "blondă" not in caption
+
+
+def test_service_labels_map_duo_and_full_and_travel():
+    raw = ["Duo", "Masaj", "Anal", "Full", "Deplasări", "Threesome"]
+    assert posts.profile_services(raw) == ["3some", "Masaj", "Anal", "Servicii totale"]
+    assert posts.has_travel_option(raw)
+    assert posts.profile_services(None) == []
+    assert not posts.has_travel_option(["Masaj", "Anal"])
+
+
 def test_firestore_fields_become_a_profile():
     fields = {"slug": "ana", "role": "creatoare", "displayName": " Ana ", "currentCity": "Iași",
-              "photos": [{"url": "https://x/1.webp"}, "https://x/2.webp"], "whatsappConfirmed": True}
+              "photos": [{"url": "https://x/1.webp"}, "https://x/2.webp"], "whatsappConfirmed": True,
+              "hairColor": "blonda", "services": ["Duo", "Masaj", "Anal", "Full", "Deplasări"]}
     p = posts.profile_from_fields(fields)
     assert (p.path, p.name, p.city, p.photo, p.whatsapp_confirmed) == (
         "/creatoare/ana", "Ana", "Iași", "https://x/1.webp", True)
+    assert p.hair_color == "blonda"
+    assert p.services == ["3some", "Masaj", "Anal", "Servicii totale"]
+    assert p.face_deplasari is True
 
 
 def eligible_fields(**overrides):

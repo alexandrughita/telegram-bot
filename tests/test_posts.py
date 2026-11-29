@@ -26,17 +26,20 @@ def test_seven_daily_slots_are_bucharest_local_time():
     schedule = ((10, 0, 11), (11, 21, 13), (13, 21, 15), (15, 21, 17),
                 (17, 21, 19), (19, 21, 21), (21, 21, 23))
     for current_hour, current_minute, expected_hour in schedule:
-        assert posts.next_post_time(local(current_hour, current_minute)) == local(expected_hour)
-    assert posts.next_post_time(local(23, 21)) == local(11, day=6)
-    assert posts.next_post_time(local(10), 7) == local(11, day=6)
+        assert posts.next_post_time(
+            local(current_hour, current_minute), rng=FixedRandom(0)
+        ) == local(expected_hour)
+    assert posts.next_post_time(local(23, 21), rng=FixedRandom(0)) == local(11, day=6)
+    assert posts.next_post_time(local(10), 7, FixedRandom(0)) == local(11, day=6)
 
 
-def test_fixed_slots_have_a_twenty_minute_grace_and_no_random_delay():
-    assert posts.next_post_time(local(19, 15)) == local(19)
-    assert posts.next_post_time(local(19, 21)) == local(21)
-    assert posts.next_post_time(local(17, 21)) == local(19)
-    assert posts.next_post_time(local(22)) == local(23)
-    assert posts.next_post_time(local(23, 30)) == local(11, day=6)
+def test_fixed_slots_keep_twenty_minute_grace_and_randomized_delay():
+    assert posts.next_post_time(local(19, 15), rng=FixedRandom(0)) == local(19)
+    assert posts.next_post_time(local(19, 21), rng=FixedRandom(0)) == local(21)
+    assert posts.next_post_time(local(17, 21), rng=FixedRandom(0)) == local(19)
+    assert posts.next_post_time(local(22), rng=FixedRandom(0)) == local(23)
+    assert posts.next_post_time(local(23, 30), rng=FixedRandom(0)) == local(11, day=6)
+    assert posts.next_post_time(local(19), rng=FixedRandom(0.999)) == local(19, 20)
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():

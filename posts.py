@@ -55,18 +55,33 @@ def _in_day_window(moment):
 
 
 def next_post_time(now, posts_today=0, rng=random):
-    """Return the next of seven daily spotlight slots in Bucharest time."""
+    """Return the next fixed daily slot in Bucharest time.
+
+    A 20-minute grace period lets a frequent external /tick catch a slot even if
+    its saved timestamp came from an older schedule or the tick arrives slightly late.
+    The post count is used only for the daily cap, not to infer the clock slot.
+    """
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
-        target = (local + timedelta(days=1)).replace(hour=POST_HOURS[0], minute=0, second=0, microsecond=0)
+        target = (local + timedelta(days=1)).replace(
+            hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+        )
     else:
-        target = local.replace(hour=POST_HOURS[posts_today], minute=0, second=0, microsecond=0)
-        if target <= local:
-            later = [h for h in POST_HOURS[posts_today + 1:] if h > local.hour]
-            if later:
-                target = local.replace(hour=later[0], minute=0, second=0, microsecond=0)
-            else:
-                target = (local + timedelta(days=1)).replace(hour=POST_HOURS[0], minute=0, second=0, microsecond=0)
+        grace_start = local - timedelta(minutes=20)
+        target = None
+        for hour in POST_HOURS:
+            candidate = local.replace(hour=hour, minute=0, second=0, microsecond=0)
+            if candidate >= grace_start:
+                target = candidate
+                break
+
+        if target is None:
+            target = (local + timedelta(days=1)).replace(
+                hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+            )
+
+    # Keep a small randomized offset after each scheduled slot to spread
+    # automated posts naturally instead of publishing at an exact minute.
     target += timedelta(minutes=int(rng.random() * 21))
     return target.astimezone(timezone.utc)
 
@@ -116,7 +131,6 @@ def profile_caption(kind, profile):
     return (
         f"{heading}\n<b>{name}{where}</b>"
         f"{travel_line}{nonstop_line}{service_line}{contact}"
-        f'\n<a href="{profile_url(profile)}">Ia legătura cu ea</a>'
     )
 
 

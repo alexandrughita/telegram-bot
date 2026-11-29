@@ -1,4 +1,4 @@
-"""Three daily profile spotlights from approape.ro, including profile service and contact details.
+"""Seven daily profile spotlights from approape.ro, including profile service and contact details.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,11 +16,11 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Three profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
+# Seven profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
 DAY_START_HOUR = 10
 DAY_END_HOUR = 1
-POSTS_PER_DAY = 3
-POST_HOURS = (11, 16, 21)
+POSTS_PER_DAY = 7
+POST_HOURS = (11, 13, 15, 17, 19, 21, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -55,7 +55,7 @@ def _in_day_window(moment):
 
 
 def next_post_time(now, posts_today=0, rng=random):
-    """Return the next daily spotlight slot: approximately 11:00, 16:00 and 21:00 Bucharest time."""
+    """Return the next of seven daily spotlight slots in Bucharest time."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(hour=POST_HOURS[0], minute=0, second=0, microsecond=0)

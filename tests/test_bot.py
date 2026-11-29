@@ -584,7 +584,7 @@ class FakeHttp:
 
 @pytest.fixture
 def daytime(monkeypatch):
-    """Freeze 'now' at 14:00 Bucharest time and serve three distinct profiles, one WhatsApp-confirmed."""
+    """Freeze 'now' at 14:00 Bucharest time and serve eight distinct profiles, one WhatsApp-confirmed."""
     now = datetime.now(posts.LOCAL_TZ).replace(hour=14, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
     class Clock(datetime):
@@ -597,27 +597,52 @@ def daytime(monkeypatch):
     rec = posts.Profile("/escorte/ana", "Ana", "Cluj", "https://x/ana.webp", whatsapp_confirmed=True)
     rec2 = posts.Profile("/escorte/bia", "Bia", "Iași", "https://x/bia.webp")
     rec3 = posts.Profile("/creatoare/cora", "Cora", "Timișoara", "https://x/cora.webp")
+    extra = [
+        posts.Profile(f"/escorte/profil-{i}", f"Profil {i}", "București", f"https://x/{i}.webp")
+        for i in range(4, 9)
+    ]
 
     async def fake_site(_now):
-        return [], None, [rec, rec2, rec3]
+        return [], None, [rec, rec2, rec3, *extra]
     monkeypatch.setattr(posts, "fetch_site_profiles", fake_site)
     return now
 
 
-def test_tick_posts_three_profiles_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
+def test_tick_posts_seven_profiles_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
     run(bot.run_tick(env.bot))  # first tick plans the next slot
     env.bot.send_photo.assert_not_awaited()
 
-    for _ in range(3):
+    for _ in range(7):
         run(env.store.set_time("next_post_at", daytime - timedelta(minutes=1)))
         run(bot.run_tick(env.bot))
 
-    assert env.bot.send_photo.await_count == 3
+    assert env.bot.send_photo.await_count == 7
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
-    assert len(rows) == 3
-    assert len({row["ref"] for row in rows}) == 3
+    assert len(rows) == 7
+    assert len({row["ref"] for row in rows}) == 7
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
+    sent = env.bot.send_photo.call_args
+    assert "Ia legătura cu ea" not in sent.kwargs["caption"]
+    assert sent.kwargs["reply_markup"].inline_keyboard[0][0].text == "Ia legătura cu ea 💬"
     assert env.bot.send_message.await_count == 0
+
+
+def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run, daytime, monkeypatch):
+    target = daytime.astimezone(posts.LOCAL_TZ).replace(
+        hour=19, minute=0, second=0, microsecond=0
+    ).astimezone(timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return target
+
+    monkeypatch.setattr(bot, "datetime", Clock)
+    run(env.store.set_time("next_post_at", target.replace(hour=21)))
+    run(bot.run_tick(env.bot))
+
+    assert env.bot.send_photo.await_count == 1
+    assert run(env.store.daily_post_stats(G))["profiles"] == 1
 
 
 def test_profile_posted_recently_is_not_repeated(env, run, daytime):

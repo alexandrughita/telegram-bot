@@ -1,4 +1,4 @@
-"""Three daily profile spotlights from approape.ro, including WhatsApp-confirmed contacts.
+"""Seven daily profile spotlights from approape.ro, including profile services and hair color.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,11 +16,11 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Three profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
+# Seven profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
 DAY_START_HOUR = 10
 DAY_END_HOUR = 1
-POSTS_PER_DAY = 3
-POST_HOURS = (11, 16, 21)
+POSTS_PER_DAY = 7
+POST_HOURS = (11, 13, 15, 17, 19, 21, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -39,6 +39,9 @@ class Profile:
     photo: str
     created_at: datetime | None = None
     whatsapp_confirmed: bool = False
+    hair_color: str = ""
+    services: list[str] | None = None
+    face_deplasari: bool = False
 
 
 # ------------------------------------------------------------
@@ -52,7 +55,7 @@ def _in_day_window(moment):
 
 
 def next_post_time(now, posts_today=0, rng=random):
-    """Return the next daily spotlight slot: approximately 11:00, 16:00 and 21:00 Bucharest time."""
+    """Return the next of seven daily spotlight slots in Bucharest time."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(hour=POST_HOURS[0], minute=0, second=0, microsecond=0)
@@ -105,8 +108,18 @@ def profile_caption(kind, profile):
         "top": "🏆 Profil popular săptămâna trecută",
         "recommended": "❤️ Profil recomandat approape.ro",
     }[kind]
+    hair_labels = {"blonda": "blondă", "bruneta": "brunetă", "roscata": "roșcată"}
+    hair = hair_labels.get(str(profile.hair_color or "").strip().lower(), "")
+    descriptor = f", {hair}" if hair else ""
+    services = profile.services or []
+    service_line = "\n💋 Face: " + ", ".join(html.escape(service) for service in services) if services else ""
+    travel_line = "\n🚗 Face deplasări" if profile.face_deplasari else ""
     contact = "\n📲 Contact WhatsApp confirmat" if profile.whatsapp_confirmed else ""
-    return f'{heading}\n<b>{name}</b>{where}{contact}\n<a href="{profile_url(profile)}">Ia legătura cu ea</a>'
+    return (
+        f"{heading}\n<b>{name}{descriptor}{where}</b>"
+        f"{travel_line}{service_line}{contact}"
+        f'\n<a href="{profile_url(profile)}">Ia legătura cu ea</a>'
+    )
 
 
 # ------------------------------------------------------------
@@ -191,6 +204,9 @@ def profile_from_fields(fields):
         photo=first_photo(fields),
         created_at=fields.get("createdAt"),
         whatsapp_confirmed=fields.get("whatsappConfirmed") is True,
+        hair_color=str(fields.get("hairColor") or "").strip(),
+        services=profile_services(fields.get("services")),
+        face_deplasari=has_travel_option(fields.get("services")),
     )
 
 
@@ -242,7 +258,7 @@ def sitemap_paths(xml):
 QUERY_FIELDS = ["slug", "displayName", "role", "photos", "photoURL", "profilePhotoUrl", "photoUrl",
                 "bio", "citySlug", "address", "currentCity", "creatorCity", "createdAt", "isActive",
                 "isHidden", "isDeleted", "banned", "suspended", "disabled", "deletedAt", "status",
-                "profileStatus", "visibility", "awayMode", "awayUntil", "source", "whatsappConfirmed", "updatedAt"]
+                "profileStatus", "visibility", "awayMode", "awayUntil", "source", "whatsappConfirmed", "hairColor", "services", "updatedAt"]
 
 
 FIRESTORE_COLLECTION = (

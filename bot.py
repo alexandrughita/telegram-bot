@@ -933,9 +933,18 @@ async def run_tick(bot):
         posted_today = stats["profiles"] or 0
         confirmed_today = stats["contact_confirmed"] or 0
         next_at = await store.get_time("next_post_at")
+        scheduled_at = posts.next_post_time(now, posted_today)
         if next_at is None:
-            await store.set_time("next_post_at", posts.next_post_time(now, posted_today))
+            await store.set_time("next_post_at", scheduled_at)
             return
+        # Reconcile a timestamp persisted by the previous 3-post schedule. Old
+        # slots were also jittered by up to 20 minutes, so accept that range.
+        saved_local = next_at.astimezone(LOCAL_TZ)
+        if (next_at > scheduled_at
+                and saved_local.hour in posts.POST_HOURS
+                and saved_local.minute <= 20):
+            await store.set_time("next_post_at", scheduled_at)
+            next_at = scheduled_at
         last = await store.last_post(GROUP_CHAT_ID)
         last_human_at = await store.get_time("last_human_at")
         if not posts.due(now, next_at, last and last["posted_at"], last_human_at):
@@ -960,7 +969,10 @@ async def run_tick(bot):
         await post_profile(bot, kind, profile)
         post_kind = f"whatsapp_{kind}" if profile.whatsapp_confirmed else kind
         await store.record_post(GROUP_CHAT_ID, post_kind, profile.path, now)
-        await store.set_time("next_post_at", posts.next_post_time(now, posted_today + 1))
+        # Move beyond the just-served slot so the 20-minute grace cannot
+        # immediately schedule the same slot again.
+        await store.set_time("next_post_at", posts.next_post_time(
+            now + timedelta(minutes=21), posted_today + 1))
 
 
 async def cmd_testpost(update, context):
@@ -979,7 +991,7 @@ async def cmd_testpost(update, context):
         confirmed_today = stats["contact_confirmed"] or 0
 
         if posted_today >= posts.POSTS_PER_DAY:
-            await admin_reply(update, bot, "Nu am trimis testul: limita de 3 promovări automate pe zi este deja atinsă.")
+            await admin_reply(update, bot, "Nu am trimis testul: limita de 7 promovări automate pe zi este deja atinsă.")
             return
 
         try:
@@ -1000,7 +1012,8 @@ async def cmd_testpost(update, context):
             await post_profile(bot, kind, profile)
             post_kind = f"whatsapp_{kind}" if profile.whatsapp_confirmed else kind
             await store.record_post(GROUP_CHAT_ID, post_kind, profile.path, now)
-            await store.set_time("next_post_at", posts.next_post_time(now, posted_today + 1))
+            await store.set_time("next_post_at", posts.next_post_time(
+                now + timedelta(minutes=21), posted_today + 1))
             await admin_reply(
                 update, bot,
                 f"✅ Promovarea de test a fost publicată în grup: "

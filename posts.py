@@ -66,17 +66,23 @@ def next_post_time(now, posts_today=0, rng=random):
         target = (local + timedelta(days=1)).replace(
             hour=POST_HOURS[0], minute=0, second=0, microsecond=0
         )
-        return target.astimezone(timezone.utc)
+    else:
+        grace_start = local - timedelta(minutes=20)
+        target = None
+        for hour in POST_HOURS:
+            candidate = local.replace(hour=hour, minute=0, second=0, microsecond=0)
+            if candidate >= grace_start:
+                target = candidate
+                break
 
-    grace_start = local - timedelta(minutes=20)
-    for hour in POST_HOURS:
-        target = local.replace(hour=hour, minute=0, second=0, microsecond=0)
-        if target >= grace_start:
-            return target.astimezone(timezone.utc)
+        if target is None:
+            target = (local + timedelta(days=1)).replace(
+                hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+            )
 
-    target = (local + timedelta(days=1)).replace(
-        hour=POST_HOURS[0], minute=0, second=0, microsecond=0
-    )
+    # Keep a small randomized offset after each scheduled slot to spread
+    # automated posts naturally instead of publishing at an exact minute.
+    target += timedelta(minutes=int(rng.random() * 21))
     return target.astimezone(timezone.utc)
 
 def due(now, next_at, last_post_at, last_human_at=None):

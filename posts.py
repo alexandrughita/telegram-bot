@@ -153,7 +153,7 @@ def build_promo_pages(profiles, minimum=11):
         seen.add(profile.path)
         city_slug = _slug(profile.city_slug) or _slug(profile.city)
         city_name = profile.city.strip()
-        if re.fullmatch(r"sector-?\\d+", city_slug):
+        if re.fullmatch(r"sector-?\d+", city_slug):
             city_slug, city_name = "bucuresti", "București"
         if city_slug in {"rosiori", "rosiori-de-vede"}:
             city_slug = "rosiorii-de-vede"

@@ -27,14 +27,16 @@ def test_seventeen_daily_slots_are_bucharest_local_time():
     for hour in hours:
         assert posts.next_post_time(local(hour, 0), rng=FixedRandom(0)) == local(hour, 3)
     assert posts.next_post_time(local(8, 59), rng=FixedRandom(0)) == local(9, 3)
-    assert posts.next_post_time(local(23, 4), rng=FixedRandom(0)) == local(0, 3, day=6)
-    assert posts.next_post_time(local(1, 4), rng=FixedRandom(0)) == local(9, 3)
+    assert posts.next_post_time(local(23, 6), rng=FixedRandom(0)) == local(0, 3, day=6)
+    assert posts.next_post_time(local(1, 4), rng=FixedRandom(0)) == local(1, 3)
+    assert posts.next_post_time(local(2, 5), rng=FixedRandom(0)) == local(9, 3)
     assert posts.next_post_time(local(23, 4), 17, FixedRandom(0)) == local(0, 3, day=6)
 
 
 def test_slots_have_no_randomized_delay_and_two_minute_grace():
     assert posts.next_post_time(local(19, 2), rng=FixedRandom(0)) == local(19, 3)
-    assert posts.next_post_time(local(19, 4), rng=FixedRandom(0)) == local(20, 3)
+    assert posts.next_post_time(local(19, 4), rng=FixedRandom(0)) == local(19, 3)
+    assert posts.next_post_time(local(19, 6), rng=FixedRandom(0)) == local(20, 3)
     assert posts.next_post_time(local(19, 3), rng=FixedRandom(0.999)) == local(19, 3)
 
 
@@ -45,7 +47,7 @@ def test_due_needs_only_the_scheduled_time_and_daylight_window():
     assert posts.due(now, earlier, last_post_at=earlier, last_human_at=None)
     assert not posts.due(now, now + timedelta(minutes=1), None, earlier)
     assert not posts.due(local(2), local(1), None, local(1))
-    assert not posts.due(local(9, 59), local(1), None, local(1))
+    assert posts.due(local(9, 59), local(1), None, local(1))
     assert posts.due(local(0, 30), local(0), None, None)
 
 

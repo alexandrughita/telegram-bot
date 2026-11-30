@@ -599,7 +599,7 @@ def daytime(monkeypatch):
     rec3 = posts.Profile("/creatoare/cora", "Cora", "Timișoara", "https://x/cora.webp")
     extra = [
         posts.Profile(f"/escorte/profil-{i}", f"Profil {i}", "București", f"https://x/{i}.webp")
-        for i in range(4, 9)
+        for i in range(4, 16)
     ]
 
     async def fake_site(_now):
@@ -619,7 +619,7 @@ def test_tick_posts_fourteen_profile_spotlights_daily_and_one_has_confirmed_what
     assert env.bot.send_photo.await_count == 14
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
     assert len(rows) == 14
-    assert len({row["ref"] for row in rows}) == 7
+    assert len({row["ref"] for row in rows}) == 14
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
     sent = env.bot.send_photo.call_args
     assert "Ia legătura cu ea" not in sent.kwargs["caption"]
@@ -638,7 +638,7 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
             return target
 
     monkeypatch.setattr(bot, "datetime", Clock)
-    # This test targets the exact 19:00 slot; keep the restored random delay deterministic.
+    # This test targets the exact 19:03 slot; no random delay is used.
     monkeypatch.setattr(posts.random, "random", lambda: 0)
     old_slot = target.astimezone(posts.LOCAL_TZ).replace(
         hour=21, minute=0, second=0, microsecond=0

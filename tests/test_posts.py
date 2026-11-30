@@ -22,24 +22,23 @@ class FixedRandom:
         return items[0]
 
 
-def test_seven_daily_slots_are_bucharest_local_time():
-    schedule = ((10, 0, 11), (11, 21, 13), (13, 21, 15), (15, 21, 17),
-                (17, 21, 19), (19, 21, 21), (21, 21, 23))
-    for current_hour, current_minute, expected_hour in schedule:
-        assert posts.next_post_time(
-            local(current_hour, current_minute), rng=FixedRandom(0)
-        ) == local(expected_hour)
-    assert posts.next_post_time(local(23, 21), rng=FixedRandom(0)) == local(11, day=6)
-    assert posts.next_post_time(local(10), 7, FixedRandom(0)) == local(11, day=6)
+def test_seventeen_daily_slots_are_bucharest_local_time():
+    hours = (0, 1, *range(9, 24))
+    for hour in hours:
+        assert posts.next_post_time(local(hour, 0), rng=FixedRandom(0)) == local(hour, 3)
+    assert posts.next_post_time(local(8, 59), rng=FixedRandom(0)) == local(9, 3)
+    assert posts.next_post_time(local(23, 6), rng=FixedRandom(0)) == local(0, 3, day=6)
+    assert posts.next_post_time(local(1, 4), rng=FixedRandom(0)) == local(1, 3)
+    assert posts.next_post_time(local(2, 5), rng=FixedRandom(0)) == local(9, 3)
+    assert posts.next_post_time(local(23, 4), 17, FixedRandom(0)) == local(0, 3, day=6)
 
 
-def test_fixed_slots_keep_twenty_minute_grace_and_randomized_delay():
-    assert posts.next_post_time(local(19, 15), rng=FixedRandom(0)) == local(19)
-    assert posts.next_post_time(local(19, 21), rng=FixedRandom(0)) == local(21)
-    assert posts.next_post_time(local(17, 21), rng=FixedRandom(0)) == local(19)
-    assert posts.next_post_time(local(22), rng=FixedRandom(0)) == local(23)
-    assert posts.next_post_time(local(23, 30), rng=FixedRandom(0)) == local(11, day=6)
-    assert posts.next_post_time(local(19), rng=FixedRandom(0.999)) == local(19, 20)
+def test_slots_have_no_randomized_delay_and_two_minute_grace():
+    assert posts.next_post_time(local(19, 2), rng=FixedRandom(0)) == local(19, 3)
+    assert posts.next_post_time(local(19, 4), rng=FixedRandom(0)) == local(19, 3)
+    assert posts.next_post_time(local(19, 6), rng=FixedRandom(0)) == local(20, 3)
+    assert posts.next_post_time(local(19, 3), rng=FixedRandom(0.999)) == local(19, 3)
+
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():
@@ -48,7 +47,7 @@ def test_due_needs_only_the_scheduled_time_and_daylight_window():
     assert posts.due(now, earlier, last_post_at=earlier, last_human_at=None)
     assert not posts.due(now, now + timedelta(minutes=1), None, earlier)
     assert not posts.due(local(2), local(1), None, local(1))
-    assert not posts.due(local(9, 59), local(1), None, local(1))
+    assert posts.due(local(9, 59), local(1), None, local(1))
     assert posts.due(local(0, 30), local(0), None, None)
 
 
@@ -56,6 +55,39 @@ def profile(path, created=None, photo="https://x/p.webp", confirmed=False):
     return Profile(path=path, name="Ana", city="Cluj", photo=photo,
                    created_at=created, whatsapp_confirmed=confirmed)
 
+
+
+def test_city_and_service_promo_pages_require_more_than_ten_listings():
+    profiles = []
+    for i in range(11):
+        p = profile(f"/escorte/city-{i}")
+        p.city = "Timișoara"
+        p.city_slug = "timisoara"
+        p.all_services = ["Masaj", "GfE", "Duo"]
+        profiles.append(p)
+    p = profile("/escorte/other-city")
+    p.city = "Arad"
+    p.city_slug = "arad"
+    p.all_services = ["Dominare"]
+    profiles.append(p)
+
+    pages = posts.build_promo_pages(profiles)
+    by_path = {page.path: page.count for page in pages}
+    assert by_path["/timisoara"] == 11
+    assert by_path["/escorte-masaj"] == 11
+    assert by_path["/escorte-gfe"] == 11
+    assert by_path["/escorte-duo"] == 11
+    assert "/arad" not in by_path
+    assert "/escorte-dominare" not in by_path
+
+
+def test_city_and_service_promo_posts_have_different_copy():
+    city = posts.PromoPage("city", "/timisoara", "Timișoara", 18)
+    service = posts.PromoPage("service", "/escorte-masaj", "Masaj", 14)
+    assert "Timișoara" in posts.promo_caption(city, FixedRandom(0))
+    assert "18 anunțuri active" in posts.promo_caption(city, FixedRandom(0))
+    assert "Masaj" in posts.promo_caption(service, FixedRandom(0))
+    assert "14 anunțuri active" in posts.promo_caption(service, FixedRandom(0))
 
 def test_profile_order_new_then_top_then_recommended():
     now = local(12)

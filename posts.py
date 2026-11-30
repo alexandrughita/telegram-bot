@@ -1,4 +1,4 @@
-"""Seven daily profile spotlights from approape.ro, including profile service and contact details.
+"""Seventeen daily promotional posts from approape.ro, including profile service and contact details.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,11 +16,16 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Seven profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
-DAY_START_HOUR = 10
-DAY_END_HOUR = 1
-POSTS_PER_DAY = 7
-POST_HOURS = (11, 13, 15, 17, 19, 21, 23)
+# Seventeen daily posts at minute 03, Bucharest time.
+# The daily cycle runs 00:03–01:03 and 09:03–23:03; quiet hours are 02:00–09:02.
+DAY_START_HOUR = 9
+DAY_END_HOUR = 2
+POST_MINUTE = 3
+POSTS_PER_DAY = 17
+PROFILE_POSTS_PER_DAY = 14
+PROMO_POSTS_PER_DAY = 3
+PROMO_POST_HOURS = (12, 17, 22)
+POST_HOURS = (0, 1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -42,6 +47,8 @@ class Profile:
     non_stop: bool = False
     services: list[str] | None = None
     face_deplasari: bool = False
+    city_slug: str = ""
+    all_services: list[str] | None = None
 
 
 # ------------------------------------------------------------
@@ -54,35 +61,28 @@ def _in_day_window(moment):
     return hour >= DAY_START_HOUR or hour < DAY_END_HOUR
 
 
-def next_post_time(now, posts_today=0, rng=random):
-    """Return the next fixed daily slot in Bucharest time.
-
-    A 20-minute grace period lets a frequent external /tick catch a slot even if
-    its saved timestamp came from an older schedule or the tick arrives slightly late.
-    The post count is used only for the daily cap, not to infer the clock slot.
-    """
+def next_post_time(now, posts_today=0, rng=None):
+    """Return the next exact :03 slot in Bucharest time, without randomized delay."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(
-            hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+            hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
         )
     else:
-        grace_start = local - timedelta(minutes=20)
+        grace_start = local - timedelta(minutes=2)
         target = None
         for hour in POST_HOURS:
-            candidate = local.replace(hour=hour, minute=0, second=0, microsecond=0)
+            candidate = local.replace(
+                hour=hour, minute=POST_MINUTE, second=0, microsecond=0
+            )
             if candidate >= grace_start:
                 target = candidate
                 break
 
         if target is None:
             target = (local + timedelta(days=1)).replace(
-                hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+                hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
             )
-
-    # Keep a small randomized offset after each scheduled slot to spread
-    # automated posts naturally instead of publishing at an exact minute.
-    target += timedelta(minutes=int(rng.random() * 21))
     return target.astimezone(timezone.utc)
 
 def due(now, next_at, last_post_at, last_human_at=None):
@@ -110,6 +110,103 @@ def pick_profile(new, top, recommended, recently_posted, now, rng=random, requir
         return "recommended", rng.choice(candidates)
     return None, None
 
+
+
+
+@dataclass
+class PromoPage:
+    kind: str  # "city" or "service"
+    path: str
+    label: str
+    count: int
+
+
+SERVICE_PAGE_SLUGS = {
+    "deplasari": ("Deplasări", "deplasari"),
+    "showweb": ("Show Web", "show-web"),
+    "dominare": ("Dominare", "dominare"),
+    "duo": ("Duo", "duo"),
+    "sexting": ("Sexting", "sexting"),
+    "party": ("Party", "party"),
+    "fantezii": ("Fantezii", "fantezii"),
+    "masaj": ("Masaj", "masaj"),
+    "gfe": ("GfE", "gfe"),
+    "toys": ("Toys", "toys"),
+    "content": ("Content", "content"),
+}
+
+
+def _slug(value):
+    value = str(value or "").strip().lower().translate(str.maketrans({
+        "ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t", "ţ": "t",
+    }))
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value)).strip("-")
+
+
+def build_promo_pages(profiles, minimum=11):
+    """Build live city/service landing-page candidates from eligible public profiles."""
+    cities = {}
+    services = {}
+    seen = set()
+    for profile in profiles:
+        if profile.path in seen:
+            continue
+        seen.add(profile.path)
+        city_slug = _slug(profile.city_slug) or _slug(profile.city)
+        city_name = profile.city.strip()
+        if re.fullmatch(r"sector-?\d+", city_slug):
+            city_slug, city_name = "bucuresti", "București"
+        if city_slug in {"rosiori", "rosiori-de-vede"}:
+            city_slug = "rosiorii-de-vede"
+        if city_slug and city_name:
+            entry = cities.setdefault(city_slug, {"label": city_name, "count": 0})
+            entry["count"] += 1
+        profile_services_seen = set()
+        for raw in profile.all_services or []:
+            service_key = _service_key(raw)
+            service = SERVICE_PAGE_SLUGS.get(service_key)
+            if service:
+                label, slug = service
+                profile_services_seen.add(slug)
+        for slug in profile_services_seen:
+            services[slug] = services.get(slug, 0) + 1
+
+    pages = [
+        PromoPage("city", f"/{slug}", data["label"], data["count"])
+        for slug, data in cities.items() if data["count"] >= minimum
+    ]
+    pages.extend(
+        PromoPage("service", f"/escorte-{slug}", label, count)
+        for slug, count in services.items() if count >= minimum
+        for label in [next((value[0] for value in SERVICE_PAGE_SLUGS.values() if value[1] == slug), slug)]
+    )
+    return sorted(pages, key=lambda page: (-page.count, page.kind, page.label.casefold()))
+
+
+def pick_promo_page(pages, recently_posted, rng=random):
+    candidates = [page for page in pages if page.path not in recently_posted]
+    if not candidates:
+        candidates = list(pages)
+    return rng.choice(candidates) if candidates else None
+
+
+def promo_caption(page, rng=random):
+    count = page.count
+    if page.kind == "city":
+        city = html.escape(page.label)
+        variants = [
+            f"📍 <b>Escorte în {city}</b>\nDescoperă {count} anunțuri active din {city} pe approape.ro. Vezi fotografiile, informațiile și detaliile publicate în fiecare profil.",
+            f"❤️ <b>{city}: anunțuri și profile</b>\nCauți în {city}? Ai {count} anunțuri active într-un singur loc. Explorează profilele și alege ce ți se potrivește.",
+            f"🔎 <b>Descoperă fetele din {city}</b>\nPe approape.ro găsești {count} anunțuri active pentru {city}. Intră pe pagină și consultă detaliile fiecărui profil.",
+        ]
+    else:
+        label = html.escape(page.label)
+        variants = [
+            f"💋 <b>Escorte – {label}</b>\nDescoperă {count} anunțuri active în care este menționat serviciul {label}. Consultă fotografiile și detaliile publicate în fiecare profil.",
+            f"✨ <b>Cauți {label}?</b>\nAm găsit {count} profile active pe approape.ro în care apare serviciul {label}. Vezi opțiunile și informațiile direct în anunțuri.",
+            f"🔎 <b>Profile cu serviciul {label}</b>\nExplorează {count} anunțuri active asociate cu {label}. Toate detaliile și modalitățile de contact sunt în profile.",
+        ]
+    return rng.choice(variants)
 
 def profile_url(profile):
     return f"{SITE}{profile.path}?{TRACKING}"
@@ -219,6 +316,8 @@ def profile_from_fields(fields):
         non_stop=(fields.get("ownerIsNonStop") if fields.get("ownerIsNonStop") is not None else fields.get("isNonStop")) is True,
         services=profile_services(fields.get("services")),
         face_deplasari=has_travel_option(fields.get("services")),
+        city_slug=str(fields.get("citySlug") or "").strip(),
+        all_services=[v.strip() for v in (fields.get("services") if isinstance(fields.get("services"), list) else []) if isinstance(v, str) and v.strip()],
     )
 
 
@@ -327,7 +426,7 @@ async def _query_escorts(client, limit, order_field=None, slug=None, whatsapp_co
 
 
 async def fetch_site_profiles(now):
-    """(new, top, recommended) using the same public-profile eligibility rules as the site.
+    """(new, top, recommended, promo_pages) using the site public-profile eligibility rules.
 
     The public Firestore collection is the source of profile data. We deliberately do
     not fetch Cloudflare-protected sitemap files; their quality/visibility gate is
@@ -346,13 +445,23 @@ async def fetch_site_profiles(now):
                     profiles.append(profile)
             return profiles
 
-        new = usable(await _query_all_escorts(client, order_field="createdAt"))
+        # One Firestore scan supplies all pools. Re-reading the full collection for
+        # createdAt, updatedAt, WhatsApp and the weekly top would multiply reads on
+        # every hourly profile post.
+        rows = await _query_all_escorts(client, order_field="createdAt")
+        new = usable(rows)
+        updated_rows = sorted(
+            rows,
+            key=lambda row: (
+                row.get("updatedAt") is not None,
+                row.get("updatedAt") or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=True,
+        )
         # Recommended: profiles their owners keep up to date, never imported ones.
-        # Filtered here rather than in the query, which would need a composite index.
-        recommended = usable(await _query_all_escorts(client, order_field="updatedAt"), claimed_only=True)
-        # Contact-confirmed profiles are an independent candidate pool: do not let the
-        # claimed-only recommendation filter make the daily confirmed-contact slot impossible.
-        confirmed = usable(await _query_all_escorts(client, whatsapp_confirmed=True))
+        recommended = usable(updated_rows, claimed_only=True)
+        # Contact-confirmed profiles are an independent candidate pool.
+        confirmed = [profile for profile in new if profile.whatsapp_confirmed]
         known_paths = {profile.path for profile in recommended}
         recommended.extend(profile for profile in confirmed if profile.path not in known_paths)
 
@@ -362,8 +471,8 @@ async def fetch_site_profiles(now):
             resp.raise_for_status()
             path = ((resp.json().get("currentWeek") or {}).get("top") or {}).get("profilePath") or ""
             if path:
-                rows = await _query_escorts(client, 1, slug=path.rsplit("/", 1)[-1])
-                top = next((p for p in usable(rows) if p.path == path), None)
+                top = next((profile for profile in new if profile.path == path), None)
         except Exception:
             top = None  # the ranking is optional; other profile pools still work
-        return new, top, recommended
+        promo_pages = build_promo_pages(new)
+        return new, top, recommended, promo_pages

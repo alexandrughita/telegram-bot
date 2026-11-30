@@ -893,6 +893,16 @@ async def post_profile(bot, kind, profile):
         await bot.send_message(GROUP_CHAT_ID, caption, parse_mode="HTML", reply_markup=keyboard)
 
 
+async def post_promo_page(bot, page):
+    """Publish a city/service landing page without pretending it is an individual profile."""
+    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "Vezi fetele", url=f"{posts.SITE}{page.path}?{posts.TRACKING}"
+    )]])
+    await bot.send_message(
+        GROUP_CHAT_ID, posts.promo_caption(page), parse_mode="HTML",
+        reply_markup=keyboard, disable_web_page_preview=False,
+    )
+
 async def run_ad_reminders(bot):
     """Tell her she can post again once the ad limit that blocked her lifts."""
     rows = await store.ad_limit_users(GROUP_CHAT_ID, AD_REMINDER_EVERY_DAYS + 1)
@@ -930,19 +940,20 @@ async def run_tick(bot):
         await run_ad_reminders(bot)
         now = datetime.now(timezone.utc)
         stats = await store.daily_post_stats(GROUP_CHAT_ID)
-        posted_today = stats["profiles"] or 0
+        profile_posts_today = stats["profiles"] or 0
+        promo_posts_today = stats.get("promotions", 0) or 0
+        posted_today = profile_posts_today + promo_posts_today
         confirmed_today = stats["contact_confirmed"] or 0
         next_at = await store.get_time("next_post_at")
         scheduled_at = posts.next_post_time(now, posted_today)
         if next_at is None:
             await store.set_time("next_post_at", scheduled_at)
             return
-        # Reconcile a timestamp persisted by the previous 3-post schedule. Old
-        # slots were also jittered by up to 20 minutes, so accept that range.
+        # Reconcile stale timestamps from the previous schedule; new slots are exact :03.
         saved_local = next_at.astimezone(LOCAL_TZ)
         if (next_at > scheduled_at
                 and saved_local.hour in posts.POST_HOURS
-                and saved_local.minute <= 20):
+                and saved_local.minute != posts.POST_MINUTE):
             await store.set_time("next_post_at", scheduled_at)
             next_at = scheduled_at
         last = await store.last_post(GROUP_CHAT_ID)
@@ -952,9 +963,38 @@ async def run_tick(bot):
         if posted_today >= posts.POSTS_PER_DAY:
             await store.set_time("next_post_at", posts.next_post_time(now, posts.POSTS_PER_DAY))
             return
+
+        scheduled_hour = next_at.astimezone(LOCAL_TZ).hour
+        if scheduled_hour in posts.PROMO_POST_HOURS:
+            if promo_posts_today >= posts.PROMO_POSTS_PER_DAY:
+                await store.set_time("next_post_at", posts.next_post_time(
+                    now + timedelta(minutes=21), posted_today + 1))
+                return
+            try:
+                site_data = await posts.fetch_site_profiles(now)
+                promo_pages = site_data[3] if len(site_data) > 3 else []
+                recent_pages = await store.recent_post_refs(GROUP_CHAT_ID, 7)
+                page = posts.pick_promo_page(promo_pages, recent_pages)
+            except Exception as exc:
+                log.warning("Could not build city/service promotions: %s", exc)
+                return
+            if not page:
+                log.warning("No city/service page currently has more than 10 active listings")
+                await store.set_time("next_post_at", now + timedelta(minutes=20))
+                return
+            await post_promo_page(bot, page)
+            await store.record_post(GROUP_CHAT_ID, f"{page.kind}_promo", page.path, now)
+            await store.set_time("next_post_at", posts.next_post_time(
+                now + timedelta(minutes=21), posted_today + 1))
+            return
+
+        if profile_posts_today >= posts.PROFILE_POSTS_PER_DAY:
+            await store.set_time("next_post_at", posts.next_post_time(
+                now + timedelta(minutes=21), posted_today + 1))
+            return
         try:
             recent = await store.recent_post_refs(GROUP_CHAT_ID, posts.PROFILE_REPEAT_DAYS)
-            new, top, recommended = await posts.fetch_site_profiles(now)
+            new, top, recommended = (await posts.fetch_site_profiles(now))[:3]
             kind, profile = posts.pick_profile(
                 new, top, recommended, recent, now, require_whatsapp=confirmed_today < 1)
         except Exception as exc:
@@ -963,14 +1003,11 @@ async def run_tick(bot):
         if not profile:
             log.warning("No eligible %s profile available for today's Telegram spotlight",
                         "WhatsApp-confirmed" if confirmed_today < 1 else "fresh")
-            # Retry later; never substitute a poll or a profile that breaks the contact rule.
             await store.set_time("next_post_at", now + timedelta(minutes=20))
             return
         await post_profile(bot, kind, profile)
         post_kind = f"whatsapp_{kind}" if profile.whatsapp_confirmed else kind
         await store.record_post(GROUP_CHAT_ID, post_kind, profile.path, now)
-        # Move beyond the just-served slot so the 20-minute grace cannot
-        # immediately schedule the same slot again.
         await store.set_time("next_post_at", posts.next_post_time(
             now + timedelta(minutes=21), posted_today + 1))
 
@@ -987,16 +1024,18 @@ async def cmd_testpost(update, context):
     async with _tick_lock:
         now = datetime.now(timezone.utc)
         stats = await store.daily_post_stats(GROUP_CHAT_ID)
-        posted_today = stats["profiles"] or 0
+        profile_posts_today = stats["profiles"] or 0
+        promo_posts_today = stats.get("promotions", 0) or 0
+        posted_today = profile_posts_today + promo_posts_today
         confirmed_today = stats["contact_confirmed"] or 0
 
-        if posted_today >= posts.POSTS_PER_DAY:
-            await admin_reply(update, bot, "Nu am trimis testul: limita de 7 promovări automate pe zi este deja atinsă.")
+        if posted_today >= posts.POSTS_PER_DAY or profile_posts_today >= posts.PROFILE_POSTS_PER_DAY:
+            await admin_reply(update, bot, "Nu am trimis testul: limita zilnică de 17 postări (14 profiluri și 3 pagini) este deja atinsă.")
             return
 
         try:
             recent = await store.recent_post_refs(GROUP_CHAT_ID, posts.PROFILE_REPEAT_DAYS)
-            new, top, recommended = await posts.fetch_site_profiles(now)
+            new, top, recommended = (await posts.fetch_site_profiles(now))[:3]
             kind, profile = posts.pick_profile(
                 new, top, recommended, recent, now,
                 require_whatsapp=confirmed_today < 1,

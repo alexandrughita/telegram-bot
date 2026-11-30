@@ -584,7 +584,7 @@ class FakeHttp:
 
 @pytest.fixture
 def daytime(monkeypatch):
-    """Freeze 'now' at 14:00 Bucharest time and serve eight distinct profiles, one WhatsApp-confirmed."""
+    """Freeze 'now' at 14:00 Bucharest time and serve enough distinct profiles, one WhatsApp-confirmed."""
     now = datetime.now(posts.LOCAL_TZ).replace(hour=14, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
     class Clock(datetime):

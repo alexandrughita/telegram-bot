@@ -63,7 +63,7 @@ def test_city_and_service_promo_pages_require_more_than_ten_listings():
         p = profile(f"/escorte/city-{i}")
         p.city = "Timișoara"
         p.city_slug = "timisoara"
-        p.all_services = ["Masaj", "GfE"]
+        p.all_services = ["Masaj", "GfE", "Duo"]
         profiles.append(p)
     p = profile("/escorte/other-city")
     p.city = "Arad"
@@ -76,6 +76,7 @@ def test_city_and_service_promo_pages_require_more_than_ten_listings():
     assert by_path["/timisoara"] == 11
     assert by_path["/escorte-masaj"] == 11
     assert by_path["/escorte-gfe"] == 11
+    assert by_path["/escorte-duo"] == 11
     assert "/arad" not in by_path
     assert "/escorte-dominare" not in by_path
 

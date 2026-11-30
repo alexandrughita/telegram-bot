@@ -250,7 +250,8 @@ class Store:
     async def daily_post_stats(self,chat_id):
         """Profile posts and WhatsApp-confirmed profile posts since Bucharest midnight."""
         return await self._one("""SELECT
-            COUNT(*) FILTER (WHERE kind <> 'question') AS profiles,
+            COUNT(*) FILTER (WHERE kind NOT IN ('question', 'city_promo', 'service_promo')) AS profiles,
+            COUNT(*) FILTER (WHERE kind IN ('city_promo', 'service_promo')) AS promotions,
             COUNT(*) FILTER (WHERE left(kind, 9) = 'whatsapp_') AS contact_confirmed
             FROM bot_posts
             WHERE chat_id=%s

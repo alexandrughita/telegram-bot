@@ -22,24 +22,21 @@ class FixedRandom:
         return items[0]
 
 
-def test_seven_daily_slots_are_bucharest_local_time():
-    schedule = ((10, 0, 11), (11, 21, 13), (13, 21, 15), (15, 21, 17),
-                (17, 21, 19), (19, 21, 21), (21, 21, 23))
-    for current_hour, current_minute, expected_hour in schedule:
-        assert posts.next_post_time(
-            local(current_hour, current_minute), rng=FixedRandom(0)
-        ) == local(expected_hour)
-    assert posts.next_post_time(local(23, 21), rng=FixedRandom(0)) == local(11, day=6)
-    assert posts.next_post_time(local(10), 7, FixedRandom(0)) == local(11, day=6)
+def test_seventeen_daily_slots_are_bucharest_local_time():
+    hours = (0, 1, *range(9, 24))
+    for hour in hours:
+        assert posts.next_post_time(local(hour, 0), rng=FixedRandom(0)) == local(hour, 3)
+    assert posts.next_post_time(local(8, 59), rng=FixedRandom(0)) == local(9, 3)
+    assert posts.next_post_time(local(23, 4), rng=FixedRandom(0)) == local(0, 3, day=6)
+    assert posts.next_post_time(local(1, 4), rng=FixedRandom(0)) == local(9, 3)
+    assert posts.next_post_time(local(23, 4), 17, FixedRandom(0)) == local(0, 3, day=6)
 
 
-def test_fixed_slots_keep_twenty_minute_grace_and_randomized_delay():
-    assert posts.next_post_time(local(19, 15), rng=FixedRandom(0)) == local(19)
-    assert posts.next_post_time(local(19, 21), rng=FixedRandom(0)) == local(21)
-    assert posts.next_post_time(local(17, 21), rng=FixedRandom(0)) == local(19)
-    assert posts.next_post_time(local(22), rng=FixedRandom(0)) == local(23)
-    assert posts.next_post_time(local(23, 30), rng=FixedRandom(0)) == local(11, day=6)
-    assert posts.next_post_time(local(19), rng=FixedRandom(0.999)) == local(19, 20)
+def test_slots_have_no_randomized_delay_and_two_minute_grace():
+    assert posts.next_post_time(local(19, 2), rng=FixedRandom(0)) == local(19, 3)
+    assert posts.next_post_time(local(19, 4), rng=FixedRandom(0)) == local(20, 3)
+    assert posts.next_post_time(local(19, 3), rng=FixedRandom(0.999)) == local(19, 3)
+
 
 
 def test_due_needs_only_the_scheduled_time_and_daylight_window():

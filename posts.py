@@ -125,6 +125,7 @@ SERVICE_PAGE_SLUGS = {
     "deplasari": ("Deplasări", "deplasari"),
     "showweb": ("Show Web", "show-web"),
     "dominare": ("Dominare", "dominare"),
+    "duo": ("Duo", "duo"),
     "sexting": ("Sexting", "sexting"),
     "party": ("Party", "party"),
     "fantezii": ("Fantezii", "fantezii"),

@@ -937,12 +937,11 @@ async def run_tick(bot):
         if next_at is None:
             await store.set_time("next_post_at", scheduled_at)
             return
-        # Reconcile a timestamp persisted by the previous 3-post schedule. Old
-        # slots were also jittered by up to 20 minutes, so accept that range.
+        # Reconcile stale timestamps from the previous schedule; new slots are exact :03.
         saved_local = next_at.astimezone(LOCAL_TZ)
         if (next_at > scheduled_at
                 and saved_local.hour in posts.POST_HOURS
-                and saved_local.minute <= 20):
+                and saved_local.minute != posts.POST_MINUTE):
             await store.set_time("next_post_at", scheduled_at)
             next_at = scheduled_at
         last = await store.last_post(GROUP_CHAT_ID)
@@ -991,7 +990,7 @@ async def cmd_testpost(update, context):
         confirmed_today = stats["contact_confirmed"] or 0
 
         if posted_today >= posts.POSTS_PER_DAY:
-            await admin_reply(update, bot, "Nu am trimis testul: limita de 7 promovări automate pe zi este deja atinsă.")
+            await admin_reply(update, bot, "Nu am trimis testul: limita de 17 promovări automate pe zi este deja atinsă.")
             return
 
         try:

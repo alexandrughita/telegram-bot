@@ -1024,11 +1024,13 @@ async def cmd_testpost(update, context):
     async with _tick_lock:
         now = datetime.now(timezone.utc)
         stats = await store.daily_post_stats(GROUP_CHAT_ID)
-        posted_today = stats["profiles"] or 0
+        profile_posts_today = stats["profiles"] or 0
+        promo_posts_today = stats.get("promotions", 0) or 0
+        posted_today = profile_posts_today + promo_posts_today
         confirmed_today = stats["contact_confirmed"] or 0
 
-        if posted_today >= posts.POSTS_PER_DAY:
-            await admin_reply(update, bot, "Nu am trimis testul: limita de 17 promovări automate pe zi este deja atinsă.")
+        if posted_today >= posts.POSTS_PER_DAY or profile_posts_today >= posts.PROFILE_POSTS_PER_DAY:
+            await admin_reply(update, bot, "Nu am trimis testul: limita zilnică de 17 postări (14 profiluri și 3 pagini) este deja atinsă.")
             return
 
         try:

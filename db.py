@@ -248,7 +248,7 @@ class Store:
         rows=await self._all("""SELECT DISTINCT ref FROM bot_posts WHERE chat_id=%s AND (kind='question')=%s
             AND posted_at >= now() - %s * interval '1 day'""",(chat_id,question,days)); return {r["ref"] for r in rows}
     async def daily_post_stats(self,chat_id):
-        """Profile posts and WhatsApp-confirmed profile posts since Bucharest midnight."""
+        """Profile and city/service promo counts since Bucharest midnight."""
         return await self._one("""SELECT
             COUNT(*) FILTER (WHERE kind NOT IN ('question', 'city_promo', 'service_promo')) AS profiles,
             COUNT(*) FILTER (WHERE kind IN ('city_promo', 'service_promo')) AS promotions,

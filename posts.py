@@ -22,6 +22,9 @@ DAY_START_HOUR = 9
 DAY_END_HOUR = 2
 POST_MINUTE = 3
 POSTS_PER_DAY = 17
+PROFILE_POSTS_PER_DAY = 14
+PROMO_POSTS_PER_DAY = 3
+PROMO_POST_HOURS = (12, 17, 22)
 POST_HOURS = (0, 1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
@@ -44,6 +47,8 @@ class Profile:
     non_stop: bool = False
     services: list[str] | None = None
     face_deplasari: bool = False
+    city_slug: str = ""
+    all_services: list[str] | None = None
 
 
 # ------------------------------------------------------------
@@ -105,6 +110,95 @@ def pick_profile(new, top, recommended, recently_posted, now, rng=random, requir
         return "recommended", rng.choice(candidates)
     return None, None
 
+
+
+
+@dataclass
+class PromoPage:
+    kind: str  # "city" or "service"
+    path: str
+    label: str
+    count: int
+
+
+SERVICE_PAGE_SLUGS = {
+    "deplasari": ("Deplasări", "deplasari"),
+    "showweb": ("Show Web", "show-web"),
+    "dominare": ("Dominare", "dominare"),
+    "sexting": ("Sexting", "sexting"),
+    "party": ("Party", "party"),
+    "fantezii": ("Fantezii", "fantezii"),
+    "masaj": ("Masaj", "masaj"),
+    "gfe": ("GfE", "gfe"),
+    "toys": ("Toys", "toys"),
+    "content": ("Content", "content"),
+}
+
+
+def _slug(value):
+    value = str(value or "").strip().lower().translate(str.maketrans({
+        "ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t", "ţ": "t",
+    }))
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value)).strip("-")
+
+
+def build_promo_pages(profiles, minimum=11):
+    """Build live city/service landing-page candidates from eligible public profiles."""
+    cities = {}
+    services = {}
+    seen = set()
+    for profile in profiles:
+        if profile.path in seen:
+            continue
+        seen.add(profile.path)
+        city_slug = _slug(profile.city_slug) or _slug(profile.city)
+        city_name = profile.city.strip()
+        if city_slug and city_name:
+            entry = cities.setdefault(city_slug, {"label": city_name, "count": 0})
+            entry["count"] += 1
+        for raw in profile.all_services or []:
+            service_key = _service_key(raw)
+            service = SERVICE_PAGE_SLUGS.get(service_key)
+            if service:
+                label, slug = service
+                services[slug] = services.get(slug, 0) + 1
+
+    pages = [
+        PromoPage("city", f"/{slug}", data["label"], data["count"])
+        for slug, data in cities.items() if data["count"] >= minimum
+    ]
+    pages.extend(
+        PromoPage("service", f"/escorte-{slug}", label, count)
+        for slug, count in services.items() if count >= minimum
+        for label in [next((value[0] for value in SERVICE_PAGE_SLUGS.values() if value[1] == slug), slug)]
+    )
+    return sorted(pages, key=lambda page: (-page.count, page.kind, page.label.casefold()))
+
+
+def pick_promo_page(pages, recently_posted, rng=random):
+    candidates = [page for page in pages if page.path not in recently_posted]
+    if not candidates:
+        candidates = list(pages)
+    return rng.choice(candidates) if candidates else None
+
+
+def promo_caption(page, rng=random):
+    count = page.count
+    if page.kind == "city":
+        city = html.escape(page.label)
+        variants = [
+            f"📍 <b>Escorte în {city}</b>\nDescoperă {count} anunțuri active din {city} pe approape.ro. Vezi fotografiile, informațiile și detaliile publicate în fiecare profil.",
+            f"❤️ <b>{city}: anunțuri și profile</b>\nCauți în {city}? Ai {count} anunțuri active într-un singur loc. Explorează profilele și alege ce ți se potrivește.",
+            f"🔎 <b>Descoperă fetele din {city}</b>\nPe approape.ro găsești {count} anunțuri active pentru {city}. Intră pe pagină și consultă detaliile fiecărui profil.",
+        ]
+    else:
+        label = html.escape(page.label)
+        variants = [
+            f"💋 <b>Escorte – {label}</b>\nDescoperă {count} anunțuri active în care este menționat serviciul {label}. Consultă fotografiile și detaliile publicate în fiecare profil.",
+            f"✨ <b>Cauți {label}?</b>\nAm găsit {count} profile active pe approape.ro în care apare serviciul {label}. Vezi opțiunile și informațiile direct în anunțuri.",
+            f"🔎 <b>Profile cu serviciul {label}</b>\nExplorează {count} anunțuri active asociate cu {label}. Toate detaliile și modalitățile de contact sunt în profile.",
+        ]
+    return rng.choice(variants)
 
 def profile_url(profile):
     return f"{SITE}{profile.path}?{TRACKING}"
@@ -214,6 +308,8 @@ def profile_from_fields(fields):
         non_stop=(fields.get("ownerIsNonStop") if fields.get("ownerIsNonStop") is not None else fields.get("isNonStop")) is True,
         services=profile_services(fields.get("services")),
         face_deplasari=has_travel_option(fields.get("services")),
+        city_slug=str(fields.get("citySlug") or "").strip(),
+        all_services=[v.strip() for v in fields.get("services", []) if isinstance(v, str) and v.strip()],
     )
 
 
@@ -361,4 +457,5 @@ async def fetch_site_profiles(now):
                 top = next((p for p in usable(rows) if p.path == path), None)
         except Exception:
             top = None  # the ranking is optional; other profile pools still work
-        return new, top, recommended
+        promo_pages = build_promo_pages(new)
+        return new, top, recommended, promo_pages

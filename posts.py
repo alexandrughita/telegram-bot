@@ -445,13 +445,23 @@ async def fetch_site_profiles(now):
                     profiles.append(profile)
             return profiles
 
-        new = usable(await _query_all_escorts(client, order_field="createdAt"))
+        # One Firestore scan supplies all pools. Re-reading the full collection for
+        # createdAt, updatedAt, WhatsApp and the weekly top would multiply reads on
+        # every hourly profile post.
+        rows = await _query_all_escorts(client, order_field="createdAt")
+        new = usable(rows)
+        updated_rows = sorted(
+            rows,
+            key=lambda row: (
+                row.get("updatedAt") is not None,
+                row.get("updatedAt") or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=True,
+        )
         # Recommended: profiles their owners keep up to date, never imported ones.
-        # Filtered here rather than in the query, which would need a composite index.
-        recommended = usable(await _query_all_escorts(client, order_field="updatedAt"), claimed_only=True)
-        # Contact-confirmed profiles are an independent candidate pool: do not let the
-        # claimed-only recommendation filter make the daily confirmed-contact slot impossible.
-        confirmed = usable(await _query_all_escorts(client, whatsapp_confirmed=True))
+        recommended = usable(updated_rows, claimed_only=True)
+        # Contact-confirmed profiles are an independent candidate pool.
+        confirmed = [profile for profile in new if profile.whatsapp_confirmed]
         known_paths = {profile.path for profile in recommended}
         recommended.extend(profile for profile in confirmed if profile.path not in known_paths)
 
@@ -461,8 +471,7 @@ async def fetch_site_profiles(now):
             resp.raise_for_status()
             path = ((resp.json().get("currentWeek") or {}).get("top") or {}).get("profilePath") or ""
             if path:
-                rows = await _query_escorts(client, 1, slug=path.rsplit("/", 1)[-1])
-                top = next((p for p in usable(rows) if p.path == path), None)
+                top = next((profile for profile in new if profile.path == path), None)
         except Exception:
             top = None  # the ranking is optional; other profile pools still work
         promo_pages = build_promo_pages(new)

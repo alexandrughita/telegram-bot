@@ -1035,7 +1035,7 @@ async def cmd_testpost(update, context):
 
         try:
             recent = await store.recent_post_refs(GROUP_CHAT_ID, posts.PROFILE_REPEAT_DAYS)
-            new, top, recommended = await posts.fetch_site_profiles(now)
+            new, top, recommended = (await posts.fetch_site_profiles(now))[:3]
             kind, profile = posts.pick_profile(
                 new, top, recommended, recent, now,
                 require_whatsapp=confirmed_today < 1,

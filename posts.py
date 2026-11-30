@@ -1,4 +1,4 @@
-"""Seven daily profile spotlights from approape.ro, including profile service and contact details.
+"""Seventeen daily profile spotlights from approape.ro, including profile service and contact details.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,11 +16,13 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Seven profile spotlights per Bucharest calendar day; quiet hours remain 01:00–10:00.
-DAY_START_HOUR = 10
-DAY_END_HOUR = 1
-POSTS_PER_DAY = 7
-POST_HOURS = (11, 13, 15, 17, 19, 21, 23)
+# Seventeen daily profile spotlights at minute 03, Bucharest time.
+# The daily cycle runs 00:03–01:03 and 09:03–23:03; quiet hours are 02:00–09:02.
+DAY_START_HOUR = 9
+DAY_END_HOUR = 2
+POST_MINUTE = 3
+POSTS_PER_DAY = 17
+POST_HOURS = (0, 1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -54,35 +56,28 @@ def _in_day_window(moment):
     return hour >= DAY_START_HOUR or hour < DAY_END_HOUR
 
 
-def next_post_time(now, posts_today=0, rng=random):
-    """Return the next fixed daily slot in Bucharest time.
-
-    A 20-minute grace period lets a frequent external /tick catch a slot even if
-    its saved timestamp came from an older schedule or the tick arrives slightly late.
-    The post count is used only for the daily cap, not to infer the clock slot.
-    """
+def next_post_time(now, posts_today=0, rng=None):
+    """Return the next exact :03 slot in Bucharest time, without randomized delay."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(
-            hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+            hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
         )
     else:
-        grace_start = local - timedelta(minutes=20)
+        grace_start = local - timedelta(minutes=2)
         target = None
         for hour in POST_HOURS:
-            candidate = local.replace(hour=hour, minute=0, second=0, microsecond=0)
+            candidate = local.replace(
+                hour=hour, minute=POST_MINUTE, second=0, microsecond=0
+            )
             if candidate >= grace_start:
                 target = candidate
                 break
 
         if target is None:
             target = (local + timedelta(days=1)).replace(
-                hour=POST_HOURS[0], minute=0, second=0, microsecond=0
+                hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
             )
-
-    # Keep a small randomized offset after each scheduled slot to spread
-    # automated posts naturally instead of publishing at an exact minute.
-    target += timedelta(minutes=int(rng.random() * 21))
     return target.astimezone(timezone.utc)
 
 def due(now, next_at, last_post_at, last_human_at=None):

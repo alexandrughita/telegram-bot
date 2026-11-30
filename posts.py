@@ -426,7 +426,7 @@ async def _query_escorts(client, limit, order_field=None, slug=None, whatsapp_co
 
 
 async def fetch_site_profiles(now):
-    """(new, top, recommended) using the same public-profile eligibility rules as the site.
+    """(new, top, recommended, promo_pages) using the site public-profile eligibility rules.
 
     The public Firestore collection is the source of profile data. We deliberately do
     not fetch Cloudflare-protected sitemap files; their quality/visibility gate is

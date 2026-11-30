@@ -153,15 +153,22 @@ def build_promo_pages(profiles, minimum=11):
         seen.add(profile.path)
         city_slug = _slug(profile.city_slug) or _slug(profile.city)
         city_name = profile.city.strip()
+        if re.fullmatch(r"sector-?\\d+", city_slug):
+            city_slug, city_name = "bucuresti", "București"
+        if city_slug in {"rosiori", "rosiori-de-vede"}:
+            city_slug = "rosiorii-de-vede"
         if city_slug and city_name:
             entry = cities.setdefault(city_slug, {"label": city_name, "count": 0})
             entry["count"] += 1
+        profile_services_seen = set()
         for raw in profile.all_services or []:
             service_key = _service_key(raw)
             service = SERVICE_PAGE_SLUGS.get(service_key)
             if service:
                 label, slug = service
-                services[slug] = services.get(slug, 0) + 1
+                profile_services_seen.add(slug)
+        for slug in profile_services_seen:
+            services[slug] = services.get(slug, 0) + 1
 
     pages = [
         PromoPage("city", f"/{slug}", data["label"], data["count"])

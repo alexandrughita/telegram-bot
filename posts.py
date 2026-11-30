@@ -309,7 +309,7 @@ def profile_from_fields(fields):
         services=profile_services(fields.get("services")),
         face_deplasari=has_travel_option(fields.get("services")),
         city_slug=str(fields.get("citySlug") or "").strip(),
-        all_services=[v.strip() for v in fields.get("services", []) if isinstance(v, str) and v.strip()],
+        all_services=[v.strip() for v in (fields.get("services") if isinstance(fields.get("services"), list) else []) if isinstance(v, str) and v.strip()],
     )
 
 

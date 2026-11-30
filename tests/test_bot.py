@@ -673,7 +673,7 @@ def test_tick_publishes_city_promo_with_see_girls_button(env, run, daytime, monk
 
     assert env.bot.send_photo.await_count == 0
     sent = env.bot.send_message.call_args
-    assert "18 anunțuri active" in sent.kwargs["text"]
+    assert "18 anunțuri active" in sent.args[1]
     assert sent.kwargs["reply_markup"].inline_keyboard[0][0].text == "Vezi fetele"
     assert sent.kwargs["reply_markup"].inline_keyboard[0][0].url.startswith(
         "https://www.approape.ro/timisoara?"

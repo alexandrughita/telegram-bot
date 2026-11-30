@@ -111,9 +111,10 @@ and kept for good, so "why was she muted?" can still be answered weeks later:
   reason. A **reply** to it reaches her privately, for when it was not an ad. Telegram lets
   the bot write to her only if she has started the bot; otherwise tap her name and write yourself.
 
-**Scheduled posts** (17 profile posts per Bucharest calendar day, hourly at :03 from 09:03 through 01:03)
-- Every scheduled post is a profile from approape.ro; the bot no longer posts questions or polls.
-- At least one of the day's 17 profiles must have a WhatsApp-confirmed contact
+**Scheduled posts** (17 total posts per Bucharest calendar day: 14 profiles and 3 city/service landing pages, hourly at :03 from 09:03 through 01:03)
+- Fourteen posts promote individual public profiles; three additional posts promote city or service pages that currently have more than 10 eligible public listings. City/service copy varies and uses the `Vezi fetele` button; profile posts keep `Ia legătura cu ea`.
+- Promo-page counts are rebuilt from currently eligible public profiles, and a page is not repeated within the previous 7 days where alternatives exist. The bot no longer posts questions or polls.
+- At least one of the day's 14 profile posts must have a WhatsApp-confirmed contact
   (`whatsappConfirmed` in Firestore); its caption labels that contact clearly.
 - Selection prefers a new profile from the last 30 days, then last week's popular profile
   (`/api/top-weekly`), then a recommended profile claimed by its owner and recently updated.
@@ -125,7 +126,7 @@ and kept for good, so "why was she muted?" can still be answered weeks later:
   not repeated within 30 days.
 - If no eligible WhatsApp-confirmed profile is available, the bot waits and retries rather
   than silently breaking the daily contact-confirmation requirement.
-- Posts run at the 17 exact Bucharest-local hourly slots even when the group is quiet; this
+- Posts run at the 17 exact Bucharest-local hourly slots even when the group is quiet; three slots (12:03, 17:03 and 22:03) are reserved for city/service pages. This
   keeps the daily profile-discovery feed consistent.
 - Driven by `/tick`, see below. Every post is in the `bot_posts` table.
 

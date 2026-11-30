@@ -608,17 +608,17 @@ def daytime(monkeypatch):
     return now
 
 
-def test_tick_posts_seventeen_profiles_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
+def test_tick_posts_fourteen_profile_spotlights_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
     run(bot.run_tick(env.bot))  # first tick plans the next slot
     env.bot.send_photo.assert_not_awaited()
 
-    for _ in range(17):
+    for _ in range(14):
         run(env.store.set_time("next_post_at", daytime - timedelta(minutes=1)))
         run(bot.run_tick(env.bot))
 
-    assert env.bot.send_photo.await_count == 17
+    assert env.bot.send_photo.await_count == 14
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
-    assert len(rows) == 17
+    assert len(rows) == 14
     assert len({row["ref"] for row in rows}) == 7
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
     sent = env.bot.send_photo.call_args
@@ -629,7 +629,7 @@ def test_tick_posts_seventeen_profiles_daily_and_one_has_confirmed_whatsapp(env,
 
 def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run, daytime, monkeypatch):
     target = daytime.astimezone(posts.LOCAL_TZ).replace(
-        hour=19, minute=0, second=0, microsecond=0
+        hour=19, minute=3, second=0, microsecond=0
     ).astimezone(timezone.utc)
 
     class Clock(datetime):
@@ -649,6 +649,37 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
     assert env.bot.send_photo.await_count == 1
     assert run(env.store.daily_post_stats(G))["profiles"] == 1
 
+
+
+def test_tick_publishes_city_promo_with_see_girls_button(env, run, daytime, monkeypatch):
+    target = daytime.astimezone(posts.LOCAL_TZ).replace(
+        hour=12, minute=3, second=0, microsecond=0
+    ).astimezone(timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return target
+
+    monkeypatch.setattr(bot, "datetime", Clock)
+    page = posts.PromoPage("city", "/timisoara", "Timișoara", 18)
+
+    async def fake_site(_now):
+        return [], None, [], [page]
+
+    monkeypatch.setattr(posts, "fetch_site_profiles", fake_site)
+    run(env.store.set_time("next_post_at", target - timedelta(minutes=1)))
+    run(bot.run_tick(env.bot))
+
+    assert env.bot.send_photo.await_count == 0
+    sent = env.bot.send_message.call_args
+    assert "18 anunțuri active" in sent.kwargs["text"]
+    assert sent.kwargs["reply_markup"].inline_keyboard[0][0].text == "Vezi fetele"
+    assert sent.kwargs["reply_markup"].inline_keyboard[0][0].url.startswith(
+        "https://www.approape.ro/timisoara?"
+    )
+    stats = run(env.store.daily_post_stats(G))
+    assert stats["profiles"] == 0 and stats["promotions"] == 1
 
 def test_profile_posted_recently_is_not_repeated(env, run, daytime):
     two_hours_ago = daytime - timedelta(hours=2)

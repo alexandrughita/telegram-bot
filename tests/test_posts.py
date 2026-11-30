@@ -56,6 +56,38 @@ def profile(path, created=None, photo="https://x/p.webp", confirmed=False):
                    created_at=created, whatsapp_confirmed=confirmed)
 
 
+
+def test_city_and_service_promo_pages_require_more_than_ten_listings():
+    profiles = []
+    for i in range(11):
+        p = profile(f"/escorte/city-{i}")
+        p.city = "Timișoara"
+        p.city_slug = "timisoara"
+        p.all_services = ["Masaj", "GfE"]
+        profiles.append(p)
+    p = profile("/escorte/other-city")
+    p.city = "Arad"
+    p.city_slug = "arad"
+    p.all_services = ["Dominare"]
+    profiles.append(p)
+
+    pages = posts.build_promo_pages(profiles)
+    by_path = {page.path: page.count for page in pages}
+    assert by_path["/timisoara"] == 11
+    assert by_path["/escorte-masaj"] == 11
+    assert by_path["/escorte-gfe"] == 11
+    assert "/arad" not in by_path
+    assert "/escorte-dominare" not in by_path
+
+
+def test_city_and_service_promo_posts_have_different_copy():
+    city = posts.PromoPage("city", "/timisoara", "Timișoara", 18)
+    service = posts.PromoPage("service", "/escorte-masaj", "Masaj", 14)
+    assert "Timișoara" in posts.promo_caption(city, FixedRandom(0))
+    assert "18 anunțuri active" in posts.promo_caption(city, FixedRandom(0))
+    assert "Masaj" in posts.promo_caption(service, FixedRandom(0))
+    assert "14 anunțuri active" in posts.promo_caption(service, FixedRandom(0))
+
 def test_profile_order_new_then_top_then_recommended():
     now = local(12)
     new = [profile("/escorte/nou", created=now - timedelta(days=3))]

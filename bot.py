@@ -894,12 +894,22 @@ async def post_profile(bot, kind, profile):
 
 
 async def post_promo_page(bot, page):
-    """Publish a city/service landing page without pretending it is an individual profile."""
+    """Publish a landing-page promotion, using a local profile photo for city pages."""
     keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
         "Vezi fetele", url=f"{posts.SITE}{page.path}?{posts.TRACKING}"
     )]])
+    caption = posts.promo_caption(page)
+    if page.kind == "city" and page.photo:
+        try:
+            await bot.send_photo(
+                GROUP_CHAT_ID, photo=page.photo, caption=caption,
+                parse_mode="HTML", reply_markup=keyboard,
+            )
+            return
+        except Exception as exc:
+            log.warning("Could not send city promo photo for %s: %s", page.path, exc)
     await bot.send_message(
-        GROUP_CHAT_ID, posts.promo_caption(page), parse_mode="HTML",
+        GROUP_CHAT_ID, caption, parse_mode="HTML",
         reply_markup=keyboard, disable_web_page_preview=False,
     )
 

@@ -60,7 +60,7 @@ def profile(path, created=None, photo="https://x/p.webp", confirmed=False):
 def test_city_and_service_promo_pages_require_more_than_ten_listings():
     profiles = []
     for i in range(11):
-        p = profile(f"/escorte/city-{i}")
+        p = profile(f"/escorte/city-{i}", photo=f"https://x/city-{i}.webp")
         p.city = "Timișoara"
         p.city_slug = "timisoara"
         p.all_services = ["Masaj", "GfE", "Duo"]
@@ -74,6 +74,9 @@ def test_city_and_service_promo_pages_require_more_than_ten_listings():
     pages = posts.build_promo_pages(profiles)
     by_path = {page.path: page.count for page in pages}
     assert by_path["/timisoara"] == 11
+    city_page = next(page for page in pages if page.path == "/timisoara")
+    assert city_page.photo.startswith("https://x/city-")
+    assert city_page.photo.endswith(".webp")
     assert by_path["/escorte-masaj"] == 11
     assert by_path["/escorte-gfe"] == 11
     assert by_path["/escorte-duo"] == 11

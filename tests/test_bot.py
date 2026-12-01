@@ -662,7 +662,7 @@ def test_tick_publishes_city_promo_with_see_girls_button(env, run, daytime, monk
             return target
 
     monkeypatch.setattr(bot, "datetime", Clock)
-    page = posts.PromoPage("city", "/timisoara", "Timișoara", 18)
+    page = posts.PromoPage("city", "/timisoara", "Timișoara", 18, "https://x/timisoara.webp")
 
     async def fake_site(_now):
         return [], None, [], [page]
@@ -671,9 +671,10 @@ def test_tick_publishes_city_promo_with_see_girls_button(env, run, daytime, monk
     run(env.store.set_time("next_post_at", target - timedelta(minutes=1)))
     run(bot.run_tick(env.bot))
 
-    assert env.bot.send_photo.await_count == 0
-    sent = env.bot.send_message.call_args
-    assert "18 anunțuri active" in sent.args[1]
+    assert env.bot.send_photo.await_count == 1
+    sent = env.bot.send_photo.call_args
+    assert sent.kwargs["photo"] == "https://x/timisoara.webp"
+    assert "18 anunțuri active" in sent.kwargs["caption"]
     assert sent.kwargs["reply_markup"].inline_keyboard[0][0].text == "Vezi fetele"
     assert sent.kwargs["reply_markup"].inline_keyboard[0][0].url.startswith(
         "https://www.approape.ro/timisoara?"

@@ -119,6 +119,7 @@ class PromoPage:
     path: str
     label: str
     count: int
+    photo: str = ""  # representative profile photo for city promotions
 
 
 SERVICE_PAGE_SLUGS = {
@@ -159,8 +160,10 @@ def build_promo_pages(profiles, minimum=11):
         if city_slug in {"rosiori", "rosiori-de-vede"}:
             city_slug = "rosiorii-de-vede"
         if city_slug and city_name:
-            entry = cities.setdefault(city_slug, {"label": city_name, "count": 0})
+            entry = cities.setdefault(city_slug, {"label": city_name, "count": 0, "photos": []})
             entry["count"] += 1
+            if profile.photo:
+                entry["photos"].append(profile.photo)
         profile_services_seen = set()
         for raw in profile.all_services or []:
             service_key = _service_key(raw)
@@ -172,7 +175,10 @@ def build_promo_pages(profiles, minimum=11):
             services[slug] = services.get(slug, 0) + 1
 
     pages = [
-        PromoPage("city", f"/{slug}", data["label"], data["count"])
+        PromoPage(
+            "city", f"/{slug}", data["label"], data["count"],
+            photo=random.choice(data["photos"]) if data["photos"] else "",
+        )
         for slug, data in cities.items() if data["count"] >= minimum
     ]
     pages.extend(

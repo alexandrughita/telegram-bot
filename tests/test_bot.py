@@ -1378,7 +1378,8 @@ def test_an_admin_cannot_be_muted(env, run):
         SimpleNamespace(user=SimpleNamespace(id=ADMIN_ID)), SimpleNamespace(user=SimpleNamespace(id=2))]
     group_command(env, run, ADMIN_ID, "/mute", reply_to_uid=2, handler=bot.cmd_mute)
     env.bot.restrict_chat_member.assert_not_awaited()
-    assert "e admin" in last_text(env)
+    assert "rol privilegiat" in last_text(env)
+    assert "nu poate primi mute de la un moderator" in last_text(env)
 
 
 def test_unmute_by_username_in_private_lifts_the_mute(env, run):

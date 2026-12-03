@@ -4,6 +4,7 @@ import html
 import logging
 import os
 import time
+from types import SimpleNamespace
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -229,8 +230,8 @@ def is_tagged_unverified(message):
 
 
 async def tag_advertiser(bot, message):
-    """Preserve the manually assigned Top Girl tag; otherwise mark verified/unverified advertisers."""
-    if is_top_girl(message):
+    """Preserve manually assigned Top Girl and moderator tags."""
+    if is_top_girl(message) or await store.is_moderator(GROUP_CHAT_ID, message.from_user.id):
         return
     user_id = message.from_user.id
     tag = VERIFIED_TAG if await store.is_verified(GROUP_CHAT_ID, user_id) else UNVERIFIED_TAG
@@ -244,6 +245,11 @@ async def is_admin(bot, chat_id, user_id):
         cached = (time.monotonic() + CACHE_TTL_SECONDS, {a.user.id for a in admins})
         _admin_cache[chat_id] = cached
     return user_id in cached[1]
+
+
+async def can_moderate(bot, chat_id, user_id):
+    """Telegram admins always retain access; delegated moderators get only moderation commands."""
+    return await is_admin(bot, chat_id, user_id) or await store.is_moderator(chat_id, user_id)
 
 
 async def posting_permissions(bot, chat_id):
@@ -1111,6 +1117,107 @@ async def cmd_whitelist(update, context):
     await admin_reply(update, bot, text)
 
 
+async def cmd_mod(update, context):
+    """Grant moderator permissions; only Telegram admins can manage the role."""
+    message, bot = update.effective_message, context.bot
+    actor_id = update.effective_user.id
+    if not await is_admin(bot, GROUP_CHAT_ID, actor_id):
+        return
+    if context.args and context.args[0].startswith("@"):
+        member = await store.member_by_username(GROUP_CHAT_ID, context.args[0][1:])
+        user_id = member["user_id"] if member else None
+        name = html.escape(context.args[0])
+    else:
+        user_id, name = target_user(message, context.args)
+    if user_id is None:
+        await admin_reply(update, bot, "Dă reply la un mesaj, scrie ID-ul sau @username după /mod.")
+        return
+    if await is_admin(bot, GROUP_CHAT_ID, user_id):
+        await admin_reply(update, bot, f"{name} este deja admin Telegram.")
+        return
+    await store.add_moderator(GROUP_CHAT_ID, user_id, actor_id)
+    await set_tag(bot, user_id, "Moderator")
+    await store.log_event(GROUP_CHAT_ID, user_id, "moderator_add", f"de {actor_id}")
+    await admin_reply(update, bot, f"✅ {name} are acum permisiuni de moderator și tagul implicit «Moderator».")
+
+
+async def cmd_unmod(update, context):
+    """Revoke moderator permissions and clear the moderator display tag."""
+    message, bot = update.effective_message, context.bot
+    actor_id = update.effective_user.id
+    if not await is_admin(bot, GROUP_CHAT_ID, actor_id):
+        return
+    if context.args and context.args[0].startswith("@"):
+        member = await store.member_by_username(GROUP_CHAT_ID, context.args[0][1:])
+        user_id = member["user_id"] if member else None
+        name = html.escape(context.args[0])
+    else:
+        user_id, name = target_user(message, context.args)
+    if user_id is None:
+        await admin_reply(update, bot, "Dă reply la un mesaj, scrie ID-ul sau @username după /unmod.")
+        return
+    if not await store.remove_moderator(GROUP_CHAT_ID, user_id):
+        await admin_reply(update, bot, f"{name} nu este moderator.")
+        return
+    await set_tag(bot, user_id, "")
+    await store.log_event(GROUP_CHAT_ID, user_id, "moderator_remove", f"de {actor_id}")
+    await admin_reply(update, bot, f"Moderatorul {name} a fost eliminat; permisiunile au fost retrase.")
+
+
+async def cmd_modtag(update, context):
+    """Change only the visible tag; the moderator role remains untouched."""
+    message, bot = update.effective_message, context.bot
+    actor_id = update.effective_user.id
+    if not await is_admin(bot, GROUP_CHAT_ID, actor_id):
+        return
+    user_id, name = target_user(message, context.args)
+    if user_id is None:
+        await admin_reply(update, bot, "Dă reply la moderator sau folosește /modtag ID etichetă.")
+        return
+    if not await store.is_moderator(GROUP_CHAT_ID, user_id):
+        await admin_reply(update, bot, f"{name} nu este moderator. Tagul nu acordă permisiuni.")
+        return
+    replied = bool(message.reply_to_message and message.reply_to_message.from_user
+                   and message.reply_to_message.from_user.id == user_id)
+    tag_parts = context.args if replied else context.args[1:]
+    tag = " ".join(tag_parts).strip()
+    if not tag:
+        await admin_reply(update, bot, "Specifică tagul după /modtag (maximum 16 caractere) sau folosește /modtag ID etichetă.")
+        return
+    if len(tag) > 16 or any(ord(char) > 0xFFFF for char in tag):
+        await admin_reply(update, bot, "Tagul Telegram trebuie să aibă maximum 16 caractere și fără emoji.")
+        return
+    if not await store.set_moderator_tag(GROUP_CHAT_ID, user_id, tag):
+        await admin_reply(update, bot, f"Nu am putut salva tagul pentru {name}.")
+        return
+    await set_tag(bot, user_id, tag)
+    await store.log_event(GROUP_CHAT_ID, user_id, "moderator_tag", f"{tag} · de {actor_id}")
+    await admin_reply(update, bot, f"🏷 Tagul lui {name} este acum «{html.escape(tag)}». Permisiunile de moderator au rămas active.")
+
+
+async def cmd_modlist(update, context):
+    message, bot = update.effective_message, context.bot
+    actor_id = update.effective_user.id
+    if not await can_moderate(bot, GROUP_CHAT_ID, actor_id):
+        return
+    rows = await store.moderators(GROUP_CHAT_ID)
+    if not rows:
+        await admin_reply(update, bot, "Lista moderatorilor este goală.")
+        return
+    lines = ["🛡 Moderatori:"]
+    for row in rows:
+        try:
+            member = await bot.get_chat_member(GROUP_CHAT_ID, row["user_id"])
+            user = member.user
+            display = html.escape(user.full_name)
+            if user.username:
+                display += f" (@{html.escape(user.username)})"
+        except Exception:
+            display = f"id {row['user_id']}"
+        lines.append(f"• {display} — {html.escape(row['tag'])}")
+    await admin_reply(update, bot, "\n".join(lines))
+
+
 async def verify_targets(message, args):
     """/verifica's members: the one replied to, plus each id, @username or picked mention
     after the command. A @username is found only for members the bot has seen in the group;
@@ -1288,14 +1395,14 @@ async def cmd_ban(update, context):
     """/ban (reply or id) removes her from the group for good and deletes her messages:
     Telegram's revoke_messages, plus the ones the bot has on record (the last 24h)."""
     message, bot = update.effective_message, context.bot
-    if not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id):
+    if not await can_moderate(bot, GROUP_CHAT_ID, update.effective_user.id):
         return
     user_id, name = target_user(message, context.args)
     if user_id is None:
         await admin_reply(update, bot, "Dă reply la un mesaj al persoanei cu /ban, sau scrie id-ul ei după comandă.")
         return
-    if await is_admin(bot, GROUP_CHAT_ID, user_id):
-        await admin_reply(update, bot, f"{name} e admin: nu o pot bana.")
+    if await is_admin(bot, GROUP_CHAT_ID, user_id) or (await store.is_moderator(GROUP_CHAT_ID, user_id) and not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id)):
+        await admin_reply(update, bot, f"{name} are un rol privilegiat: nu poate fi banat de un moderator.")
         return
     replied = message.reply_to_message.message_id if message.reply_to_message else None
     error = await ban_member(bot, user_id, replied, f"de {update.effective_user.id}")
@@ -1304,6 +1411,44 @@ async def cmd_ban(update, context):
                                        "Verifică dacă botul e admin cu dreptul „Ban users”.")
         return
     await admin_reply(update, bot, f"🚫 {name} a fost banată, iar mesajele ei din grup au fost șterse.")
+
+
+async def cmd_prefixed_moderation(update, context):
+    """Handle commands addressed to the bot as '@botusername /mute @username'.
+
+    The Telegram sender, not the textual bot mention, is always the actor.
+    """
+    message = update.effective_message
+    if not message or not message.text or not update.effective_user:
+        return
+    parts = message.text.strip().split()
+    if len(parts) < 3 or not parts[0].startswith("@"):
+        return
+    bot_username = (await context.bot.get_me()).username
+    if parts[0][1:].casefold() != (bot_username or "").casefold():
+        return
+    command = parts[1].split("@")[0].casefold()
+    if command not in ("/mute", "/ban", "/unlock", "/mod", "/unmod"):
+        return
+    target = parts[2].strip().rstrip(",;")
+    if not target.startswith("@") or len(target) < 2:
+        await admin_reply(update, context.bot, "Format: @botusername /mute @username")
+        return
+    member = await store.member_by_username(GROUP_CHAT_ID, target[1:])
+    if not member:
+        await admin_reply(update, context.bot, f"Nu găsesc {html.escape(target)}. Persoana trebuie să fi scris cel puțin o dată în grup sau folosește comanda cu ID-ul ei.")
+        return
+    proxy = SimpleNamespace(bot=context.bot, args=[str(member["user_id"])])
+    if command == "/mute":
+        await cmd_mute(update, proxy)
+    elif command == "/mod":
+        await cmd_mod(update, proxy)
+    elif command == "/unmod":
+        await cmd_unmod(update, proxy)
+    elif command == "/ban":
+        await cmd_ban(update, proxy)
+    else:
+        await cmd_unlock(update, proxy)
 
 
 async def ban_member(bot, user_id, message_id, reason):
@@ -1360,6 +1505,8 @@ EVENT_LABELS = {
     "reminder_refused": "reminder netrimis",
     "verify": "verificată", "unverify": "scoasă de la verificate",
     "delete_failed": "NEȘTERS", "ad_marked": "marcat promovare de admin", "ban": "banată",
+    "moderator_add": "promovat moderator", "moderator_remove": "revocat moderator",
+    "moderator_tag": "tag moderator schimbat",
 }
 UNMUTE_RE = r"(?i)^\s*/?unmute\s+@?(\w+)\s*$"
 NEXT_ACTION_LABELS = {"delete": "ștergere", "warn": "avertisment", "mute": f"mute {MUTE_MINUTES} min"}
@@ -1469,7 +1616,7 @@ async def cmd_info(update, context):
 
 async def cmd_unlock(update, context):
     message, bot = update.effective_message, context.bot
-    if not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id):
+    if not await can_moderate(bot, GROUP_CHAT_ID, update.effective_user.id):
         return
     user_id, name = target_user(message, context.args)
     if user_id is None:
@@ -1492,14 +1639,14 @@ async def cmd_mute(update, context):
     """/mute, or just "mute", as a reply to her message (or /mute <id>): read-only until an
     admin lifts it."""
     message, bot = update.effective_message, context.bot
-    if not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id):
+    if not await can_moderate(bot, GROUP_CHAT_ID, update.effective_user.id):
         return
     user_id, name = target_user(message, context.args)
     if user_id is None:
         await admin_reply(update, bot, "Dă reply la un mesaj al persoanei cu mute, sau scrie id-ul ei după /mute.")
         return
-    if await is_admin(bot, GROUP_CHAT_ID, user_id):
-        await admin_reply(update, bot, f"{name} e admin: nu poate primi mute.")
+    if await is_admin(bot, GROUP_CHAT_ID, user_id) or (await store.is_moderator(GROUP_CHAT_ID, user_id) and not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id)):
+        await admin_reply(update, bot, f"{name} are un rol privilegiat: nu poate primi mute de la un moderator.")
         return
     if await mute_member(bot, user_id, f"manual, de {update.effective_user.id}"):
         text = f"🔇 {name} are mute până o deblochezi: scrie botului în privat „unmute @username”."
@@ -1513,7 +1660,7 @@ async def cmd_unmute(update, context):
     only for members the bot has seen in the group. Anyone who is not an admin is writing to
     the help desk like everybody else."""
     message, bot = update.effective_message, context.bot
-    if not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id):
+    if not await can_moderate(bot, GROUP_CHAT_ID, update.effective_user.id):
         await on_private_message(update, context)
         return
     target = context.matches[0].group(1)
@@ -1564,10 +1711,15 @@ def build_application():
     application.add_handler(CommandHandler("stats", cmd_stats, filters=group))
     application.add_handler(CommandHandler("testpost", cmd_testpost, filters=group))
     application.add_handler(CommandHandler(["whitelist", "unwhitelist"], cmd_whitelist, filters=group))
+    application.add_handler(CommandHandler("mod", cmd_mod, filters=group | private))
+    application.add_handler(CommandHandler("unmod", cmd_unmod, filters=group | private))
+    application.add_handler(CommandHandler("modtag", cmd_modtag, filters=group | private))
+    application.add_handler(CommandHandler("modlist", cmd_modlist, filters=group | private))
     application.add_handler(CommandHandler("info", cmd_info, filters=group | private))
     application.add_handler(CommandHandler(["verifica", "neverifica"], cmd_verify, filters=group | private))
     application.add_handler(CommandHandler("unlock", cmd_unlock, filters=group | private))
     application.add_handler(CommandHandler("mute", cmd_mute, filters=group))
+    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\w+\s+/(?:mute|ban|unlock|mod|unmod)\b"), cmd_prefixed_moderation))
     application.add_handler(MessageHandler(group & filters.REPLY & filters.Regex(r"(?i)^\s*mute\s*$"), cmd_mute))
     application.add_handler(CommandHandler(["promovare", "reclama"], cmd_mark_ad, filters=group))
     application.add_handler(CommandHandler(["nupromovare", "nureclama"], cmd_unmark_ad, filters=group | private))

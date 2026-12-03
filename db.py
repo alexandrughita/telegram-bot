@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS whitelist (
     chat_id BIGINT NOT NULL, user_id BIGINT NOT NULL, added_by BIGINT NOT NULL,
     added_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (chat_id, user_id)
 );
+-- Moderator permissions are independent from the editable Telegram display tag.
+CREATE TABLE IF NOT EXISTS moderators (
+    chat_id BIGINT NOT NULL, user_id BIGINT NOT NULL, added_by BIGINT NOT NULL,
+    tag TEXT NOT NULL DEFAULT 'Moderator',
+    added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (chat_id, user_id),
+    CHECK (char_length(tag) <= 16)
+);
 CREATE TABLE IF NOT EXISTS verified (
     chat_id BIGINT NOT NULL, user_id BIGINT NOT NULL, added_by BIGINT NOT NULL,
     added_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (chat_id, user_id)
@@ -82,6 +90,7 @@ ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE violations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE moderation_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE whitelist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE moderators ENABLE ROW LEVEL SECURITY;
 ALTER TABLE verified ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bot_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bot_state ENABLE ROW LEVEL SECURITY;
@@ -232,6 +241,26 @@ class Store:
         await self._execute("INSERT INTO whitelist(chat_id,user_id,added_by) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",(chat_id,user_id,added_by))
     async def remove_whitelist(self,chat_id,user_id):
         cur=await self._execute("DELETE FROM whitelist WHERE chat_id=%s AND user_id=%s",(chat_id,user_id)); return cur.rowcount==1
+    async def is_moderator(self,chat_id,user_id):
+        r=await self._one("SELECT 1 AS x FROM moderators WHERE chat_id=%s AND user_id=%s",(chat_id,user_id))
+        return r is not None
+    async def add_moderator(self,chat_id,user_id,added_by):
+        await self._execute("""INSERT INTO moderators(chat_id,user_id,added_by,tag)
+            VALUES(%s,%s,%s,'Moderator')
+            ON CONFLICT(chat_id,user_id) DO NOTHING""",(chat_id,user_id,added_by))
+    async def remove_moderator(self,chat_id,user_id):
+        cur=await self._execute("DELETE FROM moderators WHERE chat_id=%s AND user_id=%s",(chat_id,user_id))
+        return cur.rowcount==1
+    async def set_moderator_tag(self,chat_id,user_id,tag):
+        cur=await self._execute("UPDATE moderators SET tag=%s WHERE chat_id=%s AND user_id=%s",
+                                (tag,chat_id,user_id))
+        return cur.rowcount==1
+    async def moderator(self,chat_id,user_id):
+        return await self._one("SELECT user_id,tag FROM moderators WHERE chat_id=%s AND user_id=%s",
+                               (chat_id,user_id))
+    async def moderators(self,chat_id):
+        return await self._all("SELECT user_id,tag FROM moderators WHERE chat_id=%s ORDER BY lower(tag),user_id",
+                               (chat_id,))
     async def is_verified(self,chat_id,user_id):
         r=await self._one("SELECT 1 AS x FROM verified WHERE chat_id=%s AND user_id=%s", (chat_id,user_id)); return r is not None
     async def add_verified(self,chat_id,user_id,added_by):

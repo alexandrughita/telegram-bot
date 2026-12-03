@@ -1705,7 +1705,7 @@ def build_application():
     application.add_handler(CommandHandler(["verifica", "neverifica"], cmd_verify, filters=group | private))
     application.add_handler(CommandHandler("unlock", cmd_unlock, filters=group | private))
     application.add_handler(CommandHandler("mute", cmd_mute, filters=group))
-    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\\w+\\s+/(?:mute|ban|unlock)\\b"), cmd_prefixed_moderation))
+    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\w+\s+/(?:mute|ban|unlock)\b"), cmd_prefixed_moderation))
     application.add_handler(MessageHandler(group & filters.REPLY & filters.Regex(r"(?i)^\s*mute\s*$"), cmd_mute))
     application.add_handler(CommandHandler(["promovare", "reclama"], cmd_mark_ad, filters=group))
     application.add_handler(CommandHandler(["nupromovare", "nureclama"], cmd_unmark_ad, filters=group | private))

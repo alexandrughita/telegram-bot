@@ -229,8 +229,8 @@ def is_tagged_unverified(message):
 
 
 async def tag_advertiser(bot, message):
-    """Preserve the manually assigned Top Girl tag; otherwise mark verified/unverified advertisers."""
-    if is_top_girl(message):
+    """Preserve manually assigned Top Girl and moderator tags."""
+    if is_top_girl(message) or await store.is_moderator(GROUP_CHAT_ID, message.from_user.id):
         return
     user_id = message.from_user.id
     tag = VERIFIED_TAG if await store.is_verified(GROUP_CHAT_ID, user_id) else UNVERIFIED_TAG
@@ -1392,7 +1392,9 @@ async def cmd_ban(update, context):
         return
     if await is_admin(bot, GROUP_CHAT_ID, user_id) or (await store.is_moderator(GROUP_CHAT_ID, user_id) and not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id)):
         await admin_reply(update, bot, f"{name} are un rol privilegiat: nu poate fi banat de un moderator.")
-        return    error = await ban_member(bot, user_id, replied, f"de {update.effective_user.id}")
+        return
+    replied = message.reply_to_message.message_id if message.reply_to_message else None
+    error = await ban_member(bot, user_id, replied, f"de {update.effective_user.id}")
     if error:
         await admin_reply(update, bot, f"Telegram nu m-a lăsat să o banez pe {name} ({html.escape(error)}). "
                                        "Verifică dacă botul e admin cu dreptul „Ban users”.")
@@ -1596,7 +1598,9 @@ async def cmd_mute(update, context):
         return
     if await is_admin(bot, GROUP_CHAT_ID, user_id) or (await store.is_moderator(GROUP_CHAT_ID, user_id) and not await is_admin(bot, GROUP_CHAT_ID, update.effective_user.id)):
         await admin_reply(update, bot, f"{name} are un rol privilegiat: nu poate primi mute de la un moderator.")
-        return        text = f"🔇 {name} are mute până o deblochezi: scrie botului în privat „unmute @username”."
+        return
+    if await mute_member(bot, user_id, f"manual, de {update.effective_user.id}"):
+        text = f"🔇 {name} are mute până o deblochezi: scrie botului în privat „unmute @username”."
     else:
         text = f"Nu am putut da mute lui {name}: Telegram a refuzat (botul are dreptul „Restrict members”?)."
     await admin_reply(update, bot, text)

@@ -4,6 +4,7 @@ import html
 import logging
 import os
 import time
+from types import SimpleNamespace
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -1402,6 +1403,40 @@ async def cmd_ban(update, context):
     await admin_reply(update, bot, f"🚫 {name} a fost banată, iar mesajele ei din grup au fost șterse.")
 
 
+async def cmd_prefixed_moderation(update, context):
+    """Handle commands addressed to the bot as '@botusername /mute @username'.
+
+    The Telegram sender, not the textual bot mention, is always the actor.
+    """
+    message = update.effective_message
+    if not message or not message.text or not update.effective_user:
+        return
+    parts = message.text.strip().split()
+    if len(parts) < 3 or not parts[0].startswith("@"):
+        return
+    bot_username = (await context.bot.get_me()).username
+    if parts[0][1:].casefold() != (bot_username or "").casefold():
+        return
+    command = parts[1].split("@")[0].casefold()
+    if command not in ("/mute", "/ban", "/unlock"):
+        return
+    target = parts[2].strip().rstrip(",;")
+    if not target.startswith("@") or len(target) < 2:
+        await admin_reply(update, context.bot, "Format: @botusername /mute @username")
+        return
+    member = await store.member_by_username(GROUP_CHAT_ID, target[1:])
+    if not member:
+        await admin_reply(update, context.bot, f"Nu găsesc {html.escape(target)}. Persoana trebuie să fi scris cel puțin o dată în grup sau folosește comanda cu ID-ul ei.")
+        return
+    proxy = SimpleNamespace(bot=context.bot, args=[str(member["user_id"])])
+    if command == "/mute":
+        await cmd_mute(update, proxy)
+    elif command == "/ban":
+        await cmd_ban(update, proxy)
+    else:
+        await cmd_unlock(update, proxy)
+
+
 async def ban_member(bot, user_id, message_id, reason):
     """Bans her for good and deletes her messages: Telegram's revoke_messages, plus the ones
     the bot has on record (the last 24h) and `message_id`. Returns Telegram's refusal, or None."""
@@ -1670,6 +1705,7 @@ def build_application():
     application.add_handler(CommandHandler(["verifica", "neverifica"], cmd_verify, filters=group | private))
     application.add_handler(CommandHandler("unlock", cmd_unlock, filters=group | private))
     application.add_handler(CommandHandler("mute", cmd_mute, filters=group))
+    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\\w+\\s+/(?:mute|ban|unlock)\\b"), cmd_prefixed_moderation))
     application.add_handler(MessageHandler(group & filters.REPLY & filters.Regex(r"(?i)^\s*mute\s*$"), cmd_mute))
     application.add_handler(CommandHandler(["promovare", "reclama"], cmd_mark_ad, filters=group))
     application.add_handler(CommandHandler(["nupromovare", "nureclama"], cmd_unmark_ad, filters=group | private))

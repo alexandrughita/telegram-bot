@@ -1123,9 +1123,14 @@ async def cmd_mod(update, context):
     actor_id = update.effective_user.id
     if not await is_admin(bot, GROUP_CHAT_ID, actor_id):
         return
-    user_id, name = target_user(message, context.args)
+    if context.args and context.args[0].startswith("@"):
+        member = await store.member_by_username(GROUP_CHAT_ID, context.args[0][1:])
+        user_id = member["user_id"] if member else None
+        name = html.escape(context.args[0])
+    else:
+        user_id, name = target_user(message, context.args)
     if user_id is None:
-        await admin_reply(update, bot, "Dă reply la un mesaj sau scrie ID-ul după /mod.")
+        await admin_reply(update, bot, "Dă reply la un mesaj, scrie ID-ul sau @username după /mod.")
         return
     if await is_admin(bot, GROUP_CHAT_ID, user_id):
         await admin_reply(update, bot, f"{name} este deja admin Telegram.")
@@ -1142,9 +1147,14 @@ async def cmd_unmod(update, context):
     actor_id = update.effective_user.id
     if not await is_admin(bot, GROUP_CHAT_ID, actor_id):
         return
-    user_id, name = target_user(message, context.args)
+    if context.args and context.args[0].startswith("@"):
+        member = await store.member_by_username(GROUP_CHAT_ID, context.args[0][1:])
+        user_id = member["user_id"] if member else None
+        name = html.escape(context.args[0])
+    else:
+        user_id, name = target_user(message, context.args)
     if user_id is None:
-        await admin_reply(update, bot, "Dă reply la un mesaj sau scrie ID-ul după /unmod.")
+        await admin_reply(update, bot, "Dă reply la un mesaj, scrie ID-ul sau @username după /unmod.")
         return
     if not await store.remove_moderator(GROUP_CHAT_ID, user_id):
         await admin_reply(update, bot, f"{name} nu este moderator.")
@@ -1418,7 +1428,7 @@ async def cmd_prefixed_moderation(update, context):
     if parts[0][1:].casefold() != (bot_username or "").casefold():
         return
     command = parts[1].split("@")[0].casefold()
-    if command not in ("/mute", "/ban", "/unlock"):
+    if command not in ("/mute", "/ban", "/unlock", "/mod", "/unmod"):
         return
     target = parts[2].strip().rstrip(",;")
     if not target.startswith("@") or len(target) < 2:
@@ -1431,6 +1441,10 @@ async def cmd_prefixed_moderation(update, context):
     proxy = SimpleNamespace(bot=context.bot, args=[str(member["user_id"])])
     if command == "/mute":
         await cmd_mute(update, proxy)
+    elif command == "/mod":
+        await cmd_mod(update, proxy)
+    elif command == "/unmod":
+        await cmd_unmod(update, proxy)
     elif command == "/ban":
         await cmd_ban(update, proxy)
     else:
@@ -1705,7 +1719,7 @@ def build_application():
     application.add_handler(CommandHandler(["verifica", "neverifica"], cmd_verify, filters=group | private))
     application.add_handler(CommandHandler("unlock", cmd_unlock, filters=group | private))
     application.add_handler(CommandHandler("mute", cmd_mute, filters=group))
-    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\w+\s+/(?:mute|ban|unlock)\b"), cmd_prefixed_moderation))
+    application.add_handler(MessageHandler(group & filters.Regex(r"(?i)^@\w+\s+/(?:mute|ban|unlock|mod|unmod)\b"), cmd_prefixed_moderation))
     application.add_handler(MessageHandler(group & filters.REPLY & filters.Regex(r"(?i)^\s*mute\s*$"), cmd_mute))
     application.add_handler(CommandHandler(["promovare", "reclama"], cmd_mark_ad, filters=group))
     application.add_handler(CommandHandler(["nupromovare", "nureclama"], cmd_unmark_ad, filters=group | private))

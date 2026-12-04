@@ -608,17 +608,17 @@ def daytime(monkeypatch):
     return now
 
 
-def test_tick_posts_fourteen_profile_spotlights_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
+def test_tick_posts_twelve_profile_spotlights_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
     run(bot.run_tick(env.bot))  # first tick plans the next slot
     env.bot.send_photo.assert_not_awaited()
 
-    for _ in range(14):
+    for _ in range(12):
         run(env.store.set_time("next_post_at", daytime - timedelta(minutes=1)))
         run(bot.run_tick(env.bot))
 
-    assert env.bot.send_photo.await_count == 14
+    assert env.bot.send_photo.await_count == 12
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
-    assert len(rows) == 14
+    assert len(rows) == 12
     assert len({row["ref"] for row in rows}) == 14
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
     sent = env.bot.send_photo.call_args

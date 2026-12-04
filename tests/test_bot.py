@@ -619,7 +619,7 @@ def test_tick_posts_twelve_profile_spotlights_daily_and_one_has_confirmed_whatsa
     assert env.bot.send_photo.await_count == 12
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
     assert len(rows) == 12
-    assert len({row["ref"] for row in rows}) == 14
+    assert len({row["ref"] for row in rows}) == 12
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
     sent = env.bot.send_photo.call_args
     assert "Ia legătura cu ea" not in sent.kwargs["caption"]

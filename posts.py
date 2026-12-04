@@ -1,4 +1,4 @@
-"""Seventeen daily promotional posts from approape.ro, including profile service and contact details.
+"""Fifteen daily promotional posts from approape.ro, including profile service and contact details.
 
 The bot cannot wake itself on Render Free, so an external cron calls /tick every few
 minutes; each call keeps the service awake and asks `due` whether it is time to post.
@@ -16,16 +16,16 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Seventeen daily posts at minute 03, Bucharest time.
-# The daily cycle runs 00:03–01:03 and 09:03–23:03; quiet hours are 02:00–09:02.
-DAY_START_HOUR = 9
+# Fifteen daily posts at minute 03, Bucharest time.
+# The daily cycle runs 00:03–01:03 and 10:03, 12:03–23:03; quiet hours are 02:00–10:02.
+DAY_START_HOUR = 10
 DAY_END_HOUR = 2
 POST_MINUTE = 3
-POSTS_PER_DAY = 17
-PROFILE_POSTS_PER_DAY = 14
+POSTS_PER_DAY = 15
+PROFILE_POSTS_PER_DAY = 12
 PROMO_POSTS_PER_DAY = 3
 PROMO_POST_HOURS = (12, 17, 22)
-POST_HOURS = (0, 1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
+POST_HOURS = (0, 1, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"

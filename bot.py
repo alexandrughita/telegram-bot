@@ -967,9 +967,7 @@ async def run_tick(bot):
             return
         # Reconcile stale timestamps from the previous schedule; new slots are exact :03.
         saved_local = next_at.astimezone(LOCAL_TZ)
-        if (next_at > scheduled_at
-                and saved_local.hour in posts.POST_HOURS
-                and saved_local.minute != posts.POST_MINUTE):
+        if next_at > scheduled_at and not posts.is_post_slot(saved_local):
             await store.set_time("next_post_at", scheduled_at)
             next_at = scheduled_at
         last = await store.last_post(GROUP_CHAT_ID)
@@ -1046,7 +1044,7 @@ async def cmd_testpost(update, context):
         confirmed_today = stats["contact_confirmed"] or 0
 
         if posted_today >= posts.POSTS_PER_DAY or profile_posts_today >= posts.PROFILE_POSTS_PER_DAY:
-            await admin_reply(update, bot, "Nu am trimis testul: limita zilnică de 17 postări (14 profiluri și 3 pagini) este deja atinsă.")
+            await admin_reply(update, bot, "Nu am trimis testul: limita zilnică de 7 postări (6 profiluri și 1 pagină) este deja atinsă.")
             return
 
         try:

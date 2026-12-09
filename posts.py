@@ -16,16 +16,23 @@ import httpx
 SITE = "https://www.approape.ro"
 log = logging.getLogger("telegram-bot.posts")
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
-# Fifteen daily posts at minute 03, Bucharest time.
-# The daily cycle runs 00:03–01:03 and 10:03, 12:03–23:03; quiet hours are 02:00–10:02.
-DAY_START_HOUR = 10
-DAY_END_HOUR = 2
-POST_MINUTE = 3
-POSTS_PER_DAY = 15
-PROFILE_POSTS_PER_DAY = 12
-PROMO_POSTS_PER_DAY = 3
-PROMO_POST_HOURS = (12, 17, 22)
-POST_HOURS = (0, 1, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)
+# Seven daily posts in Bucharest time. Six profile spotlights and one city/service page.
+# The final profile slot is just after midnight; it belongs to the new Bucharest calendar day.
+POSTS_PER_DAY = 7
+PROFILE_POSTS_PER_DAY = 6
+PROMO_POSTS_PER_DAY = 1
+POST_SLOTS = (
+    (0, 3, "profile"),
+    (12, 3, "profile"),
+    (14, 2, "profile"),
+    (16, 9, "profile"),
+    (18, 11, "profile"),
+    (20, 1, "profile"),
+    (22, 5, "promo"),
+)
+POST_SLOT_TIMES = {(hour, minute) for hour, minute, _ in POST_SLOTS}
+POST_HOURS = tuple(hour for hour, _, _ in POST_SLOTS)
+PROMO_POST_HOURS = tuple(hour for hour, _, kind in POST_SLOTS if kind == "promo")
 NEW_PROFILE_DAYS = 30
 PROFILE_REPEAT_DAYS = 30
 TRACKING = "utm_source=telegram&utm_medium=bot&utm_campaign=grup"
@@ -55,25 +62,28 @@ class Profile:
 # When to post
 # ------------------------------------------------------------
 def _in_day_window(moment):
-    hour = moment.astimezone(LOCAL_TZ).hour
-    if DAY_START_HOUR < DAY_END_HOUR:
-        return DAY_START_HOUR <= hour < DAY_END_HOUR
-    return hour >= DAY_START_HOUR or hour < DAY_END_HOUR
+    local = moment.astimezone(LOCAL_TZ)
+    return (local.hour, local.minute) in POST_SLOT_TIMES or local.hour in POST_HOURS
+
+
+def is_post_slot(moment):
+    local = moment.astimezone(LOCAL_TZ)
+    return (local.hour, local.minute) in POST_SLOT_TIMES
 
 
 def next_post_time(now, posts_today=0, rng=None):
-    """Return the next exact :03 slot in Bucharest time, without randomized delay."""
+    """Return the next configured Bucharest-local posting slot."""
     local = now.astimezone(LOCAL_TZ)
     if posts_today >= POSTS_PER_DAY:
         target = (local + timedelta(days=1)).replace(
-            hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
+            hour=POST_SLOTS[0][0], minute=POST_SLOTS[0][1], second=0, microsecond=0
         )
     else:
         grace_start = local - timedelta(minutes=2)
         target = None
-        for hour in POST_HOURS:
+        for hour, minute, _kind in POST_SLOTS:
             candidate = local.replace(
-                hour=hour, minute=POST_MINUTE, second=0, microsecond=0
+                hour=hour, minute=minute, second=0, microsecond=0
             )
             if candidate >= grace_start:
                 target = candidate
@@ -81,7 +91,7 @@ def next_post_time(now, posts_today=0, rng=None):
 
         if target is None:
             target = (local + timedelta(days=1)).replace(
-                hour=POST_HOURS[0], minute=POST_MINUTE, second=0, microsecond=0
+                hour=POST_SLOTS[0][0], minute=POST_SLOTS[0][1], second=0, microsecond=0
             )
     return target.astimezone(timezone.utc)
 

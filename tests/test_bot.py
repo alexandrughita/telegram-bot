@@ -608,18 +608,18 @@ def daytime(monkeypatch):
     return now
 
 
-def test_tick_posts_twelve_profile_spotlights_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
+def test_tick_posts_six_profile_spotlights_daily_and_one_has_confirmed_whatsapp(env, run, daytime):
     run(bot.run_tick(env.bot))  # first tick plans the next slot
     env.bot.send_photo.assert_not_awaited()
 
-    for _ in range(12):
+    for _ in range(6):
         run(env.store.set_time("next_post_at", daytime - timedelta(minutes=1)))
         run(bot.run_tick(env.bot))
 
-    assert env.bot.send_photo.await_count == 12
+    assert env.bot.send_photo.await_count == 6
     rows = run(env.store._all("SELECT kind, ref FROM bot_posts ORDER BY id"))
-    assert len(rows) == 12
-    assert len({row["ref"] for row in rows}) == 12
+    assert len(rows) == 6
+    assert len({row["ref"] for row in rows}) == 6
     assert sum(row["kind"].startswith("whatsapp_") for row in rows) >= 1
     sent = env.bot.send_photo.call_args
     assert "Ia legătura cu ea" not in sent.kwargs["caption"]
@@ -627,9 +627,9 @@ def test_tick_posts_twelve_profile_spotlights_daily_and_one_has_confirmed_whatsa
     assert env.bot.send_message.await_count == 0
 
 
-def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run, daytime, monkeypatch):
+def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_20_slot(env, run, daytime, monkeypatch):
     target = daytime.astimezone(posts.LOCAL_TZ).replace(
-        hour=19, minute=3, second=0, microsecond=0
+        hour=20, minute=1, second=0, microsecond=0
     ).astimezone(timezone.utc)
 
     class Clock(datetime):
@@ -638,7 +638,7 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
             return target
 
     monkeypatch.setattr(bot, "datetime", Clock)
-    # This test targets the exact 19:03 slot; no random delay is used.
+    # This test targets the exact 20:01 profile slot; no random delay is used.
     monkeypatch.setattr(posts.random, "random", lambda: 0)
     old_slot = target.astimezone(posts.LOCAL_TZ).replace(
         hour=21, minute=0, second=0, microsecond=0
@@ -653,7 +653,7 @@ def test_tick_reconciles_old_saved_schedule_and_posts_at_fixed_19_slot(env, run,
 
 def test_tick_publishes_city_promo_with_see_girls_button(env, run, daytime, monkeypatch):
     target = daytime.astimezone(posts.LOCAL_TZ).replace(
-        hour=12, minute=3, second=0, microsecond=0
+        hour=22, minute=5, second=0, microsecond=0
     ).astimezone(timezone.utc)
 
     class Clock(datetime):

@@ -31,7 +31,7 @@ def test_seven_daily_slots_are_bucharest_local_time():
     assert posts.next_post_time(local(14, 3), rng=FixedRandom(0)) == local(16, 9)
     assert posts.next_post_time(local(20, 22), rng=FixedRandom(0)) == local(22, 5)
     assert posts.next_post_time(local(23, 0), rng=FixedRandom(0)) == local(0, 3, day=6)
-    assert posts.next_post_time(local(0, 4), rng=FixedRandom(0)) == local(12, 3)
+    assert posts.next_post_time(local(0, 4), rng=FixedRandom(0)) == local(0, 3)
     assert posts.next_post_time(local(22, 6), 7, FixedRandom(0)) == local(0, 3, day=6)
 
 

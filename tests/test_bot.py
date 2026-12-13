@@ -1412,3 +1412,36 @@ def test_verifica_lifts_a_manual_mute_and_sets_verified_tier(env, run):
     group_command(env, run, ADMIN_ID, "/verifica", reply_to_uid=90, handler=bot.cmd_verify)
     assert env.bot.posting_unlocked(90)
     assert run(env.store.is_verified(G, 90))
+
+
+class FakeProfileApi:
+    """Stands in for httpx.AsyncClient when /profil asks approape.ro."""
+    calls = []
+
+    def __init__(self, *a, **k):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def post(self, url, params=None, headers=None):
+        FakeProfileApi.calls.append((url, params, headers))
+        payload = {"linked": True, "hasProfile": True, "profile": {
+            "status": "active", "role": "escort", "slug": "ana",
+            "isVerified": True, "isTopGirl": False, "whatsappConfirmed": True}}
+        return SimpleNamespace(status_code=200, json=lambda: payload, raise_for_status=lambda: None)
+
+
+def test_profil_asks_the_site_for_the_linked_profile(env, run, monkeypatch):
+    FakeProfileApi.calls = []
+    monkeypatch.setattr(bot, "APPROAPE_BOT_API_KEY", "k")
+    monkeypatch.setattr(bot.httpx, "AsyncClient", FakeProfileApi)
+    run(bot.cmd_profil(private_command(env, run, 50, "/profil"), env.ctx))
+    (url, params, headers), = FakeProfileApi.calls
+    assert url.endswith("/api/claim-profile?mode=telegram-bot-profile")
+    assert params == {"telegram_id": "50"} and headers == {"Authorization": "Bearer k"}
+    text = env.bot.send_message.call_args.kwargs["text"]
+    assert "Status: Activ" in text and "https://www.approape.ro/escorte/ana" in text

@@ -36,6 +36,11 @@ GROUP_CHAT_ID = int(os.environ.get("GROUP_CHAT_ID") or 0)
 SUPPORT_CHAT_ID = int(os.environ.get("SUPPORT_CHAT_ID") or 0)
 GROUP_INVITE_URL = os.environ.get("GROUP_INVITE_URL", "").strip()
 APPROAPE_BOT_API_KEY = os.environ.get("APPROAPE_BOT_API_KEY", "")
+# /profil asks approape.ro which profile this Telegram account is linked to. The key
+# must equal TELEGRAM_BOT_API_KEY on the site's Vercel project.
+APPROAPE_API_URL = os.environ.get(
+    "APPROAPE_API_URL", "https://www.approape.ro/api/claim-profile?mode=telegram-bot-profile"
+)
 
 DUPLICATE_COOLDOWN_HOURS = float(os.environ.get("DUPLICATE_COOLDOWN_HOURS", "6"))
 VIOLATION_WINDOW_HOURS = float(os.environ.get("VIOLATION_WINDOW_HOURS", "48"))

@@ -6,6 +6,7 @@ minutes; each call keeps the service awake and asks `due` whether it is time to 
 import html
 import logging
 import random
+import urllib.parse
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -228,13 +229,18 @@ def profile_url(profile):
     return f"{SITE}{profile.path}?{TRACKING}"
 
 
+def profile_og_image_url(profile):
+    source = urllib.parse.quote(profile.photo, safe="")
+    return f"{SITE}/api/og-image?src={source}&v=2"
+
+
 def profile_caption(kind, profile):
     name, city = html.escape(profile.name), html.escape(profile.city)
     where = f", {city}" if city else ""
     heading = {
         "new": "❤️ Profil nou pe approape.ro",
         "top": "🏆 Profil popular săptămâna trecută",
-        "recommended": "❤️ Profil recomandat approape.ro",
+        "recommended": "❤️ Profil recomandat",
     }[kind]
     services = profile.services or []
     service_line = f"\n💋 {html.escape(services[0])}" if services else ""

@@ -897,7 +897,8 @@ async def post_profile(bot, kind, profile):
     )]])
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            resp = await client.get(profile.photo)
+            og_url = posts.profile_og_image_url(profile)
+            resp = await client.get(og_url)
             resp.raise_for_status()
         await bot.send_photo(GROUP_CHAT_ID, photo=resp.content, caption=caption, parse_mode="HTML", reply_markup=keyboard)
     except Exception:

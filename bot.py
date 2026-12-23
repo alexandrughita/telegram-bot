@@ -897,7 +897,8 @@ async def post_profile(bot, kind, profile):
     )]])
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            resp = await client.get(profile.photo)
+            og_url = f"https://www.approape.ro/api/og-image?src={httpx.QueryParams({'src': profile.photo})['src']}&v=2"
+            resp = await client.get(og_url)
             resp.raise_for_status()
         await bot.send_photo(GROUP_CHAT_ID, photo=resp.content, caption=caption, parse_mode="HTML", reply_markup=keyboard)
     except Exception:

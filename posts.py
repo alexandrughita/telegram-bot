@@ -234,7 +234,7 @@ def profile_caption(kind, profile):
     heading = {
         "new": "❤️ Profil nou pe approape.ro",
         "top": "🏆 Profil popular săptămâna trecută",
-        "recommended": "❤️ Profil recomandat approape.ro",
+        "recommended": "❤️ Profil recomandat",
     }[kind]
     services = profile.services or []
     service_line = f"\n💋 {html.escape(services[0])}" if services else ""

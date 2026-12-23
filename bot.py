@@ -895,14 +895,32 @@ async def post_profile(bot, kind, profile):
     keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
         "Ia legătura cu ea 💬", url=posts.profile_url(profile)
     )]])
+    # Prefer the branded OG image, but never lose the profile photo if the
+    # image endpoint is unavailable, not deployed yet, or rejects the source URL.
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             og_url = posts.profile_og_image_url(profile)
             resp = await client.get(og_url)
             resp.raise_for_status()
-        await bot.send_photo(GROUP_CHAT_ID, photo=resp.content, caption=caption, parse_mode="HTML", reply_markup=keyboard)
-    except Exception:
-        await bot.send_message(GROUP_CHAT_ID, caption, parse_mode="HTML", reply_markup=keyboard)
+        await bot.send_photo(
+            GROUP_CHAT_ID, photo=resp.content, caption=caption,
+            parse_mode="HTML", reply_markup=keyboard,
+        )
+        return
+    except Exception as exc:
+        log.warning("Could not load branded OG image for %s: %s", profile.path, exc)
+
+    if profile.photo:
+        try:
+            await bot.send_photo(
+                GROUP_CHAT_ID, photo=profile.photo, caption=caption,
+                parse_mode="HTML", reply_markup=keyboard,
+            )
+            return
+        except Exception as exc:
+            log.warning("Could not load original profile photo for %s: %s", profile.path, exc)
+
+    await bot.send_message(GROUP_CHAT_ID, caption, parse_mode="HTML", reply_markup=keyboard)
 
 
 async def post_promo_page(bot, page):

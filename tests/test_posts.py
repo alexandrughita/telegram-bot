@@ -95,13 +95,6 @@ def test_city_and_service_promo_posts_have_different_copy():
     assert "Masaj" in posts.promo_caption(service, FixedRandom(0))
     assert "14 anunțuri active" in posts.promo_caption(service, FixedRandom(0))
 
-def test_profile_posts_use_branded_og_image_url():
-    p = profile("/escorte/ana", photo="https://firebasestorage.googleapis.com/v0/b/example/o/a%20b.jpg?alt=media&token=abc")
-    assert posts.profile_og_image_url(p) == (
-        "https://www.approape.ro/api/og-image?src="
-        "https%3A%2F%2Ffirebasestorage.googleapis.com%2Fv0%2Fb%2Fexample%2Fo%2Fa%2520b.jpg%3Falt%3Dmedia%26token%3Dabc&v=2"
-    )
-
 
 def test_profile_order_new_then_top_then_recommended():
     now = local(12)

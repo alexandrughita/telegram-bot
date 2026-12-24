@@ -85,6 +85,9 @@ _support_ack_at = {}
 _background = set()
 # Serialize only a single member's messages; unrelated members must not queue behind each other.
 _moderation_locks = defaultdict(asyncio.Lock)
+# Telegram delivers each item in a media album as a separate update.
+_video_album_cache = {}
+VIDEO_ALBUM_BAN_THRESHOLD = 5
 _tick_lock = asyncio.Lock()
 _last_cleanup = 0.0
 _delete_refusal_reported = False
@@ -704,6 +707,50 @@ async def on_group_message(update, context):
     user = message.from_user
     if not user or user.is_bot or await is_admin(bot, GROUP_CHAT_ID, user.id):
         return
+
+    # Telegram sends media albums as separate messages. Count video items across the
+    # album before deciding; photos and animations do not count as videos.
+    if message.media_group_id:
+        now = time.monotonic()
+        for key, album in list(_video_album_cache.items()):
+            if now - album["updated_at"] > 120:
+                _video_album_cache.pop(key, None)
+        album_key = (message.chat_id, message.media_group_id)
+        album = _video_album_cache.setdefault(album_key, {
+            "user_id": user.id, "message_ids": [], "video_count": 0, "updated_at": now,
+        })
+        # Do not let a media_group_id shared or replayed by another sender mix identities.
+        if album["user_id"] != user.id:
+            _video_album_cache.pop(album_key, None)
+            album = _video_album_cache.setdefault(album_key, {
+                "user_id": user.id, "message_ids": [], "video_count": 0, "updated_at": now,
+            })
+        if message.message_id not in album["message_ids"]:
+            album["message_ids"].append(message.message_id)
+            if message.video:
+                album["video_count"] += 1
+        album["updated_at"] = now
+        if album["video_count"] >= VIDEO_ALBUM_BAN_THRESHOLD:
+            album = _video_album_cache.pop(album_key)
+            reason = f"album cu cel puțin {VIDEO_ALBUM_BAN_THRESHOLD} videoclipuri"
+            error = await ban_member(bot, user.id, message.message_id, reason)
+            # Some album parts may not yet be present in the message-history table.
+            try:
+                await bot.delete_messages(message.chat_id, sorted(album["message_ids"]))
+            except Exception as exc:
+                log.warning("Could not delete every message in video album %s: %s",
+                            message.media_group_id, exc)
+            if error:
+                await alert_support(
+                    bot, f"⚠️ Ban automat refuzat pentru {user.mention_html()} · id {user.id}: "
+                    f"{html.escape(error)}. Mesajele albumului au fost șterse dacă Telegram a permis."
+                )
+            else:
+                await alert_support(
+                    bot, f"🚫 Ban automat: {user.mention_html()} · id {user.id}; "
+                    f"{html.escape(reason)}."
+                )
+            return
 
     # Illegal content (minors, gore…) is banned outright, whitelist or not. An age under 18
     # may be legal ("nu accept sub 18 ani"), so it is deleted and left to a person.

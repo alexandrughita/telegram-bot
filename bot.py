@@ -528,6 +528,20 @@ async def cmd_group_redirect(update, context):
     )
 
 
+def forwarded_origin_name(message):
+    """Return the visible human name attached to Telegram's forward attribution."""
+    origin = message.forward_origin
+    if not origin:
+        return ""
+    name = getattr(origin, "sender_user_name", None)
+    if name:
+        return " ".join(name.split()).casefold()
+    sender = getattr(origin, "sender_user", None)
+    if sender:
+        return " ".join(sender.full_name.split()).casefold()
+    return ""
+
+
 def fingerprint_of(message):
     text = message.text or message.caption or ""
     entities = {**message.parse_entities(), **message.parse_caption_entities()}
@@ -751,6 +765,24 @@ async def on_group_message(update, context):
                     f"{html.escape(reason)}."
                 )
             return
+
+    # Block forwards attributed to Florin Marius, including Telegram's hidden-user
+    # attribution where the original account ID is deliberately unavailable.
+    if forwarded_origin_name(message) == "florin marius":
+        reason = "forward de la Florin Marius"
+        error = await ban_member(bot, user.id, message.message_id, reason)
+        if error:
+            await alert_support(
+                bot, f"⚠️ Ban automat refuzat pentru forward de la Florin Marius; "
+                f"utilizatorul care l-a distribuit: {user.mention_html()} · id {user.id}. "
+                f"Telegram: {html.escape(error)}"
+            )
+        else:
+            await alert_support(
+                bot, f"🚫 Ban automat: {user.mention_html()} · id {user.id}; "
+                "a distribuit un mesaj atribuit lui Florin Marius."
+            )
+        return
 
     # Illegal content (minors, gore…) is banned outright, whitelist or not. An age under 18
     # may be legal ("nu accept sub 18 ani"), so it is deleted and left to a person.

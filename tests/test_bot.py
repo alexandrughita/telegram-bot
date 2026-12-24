@@ -1466,3 +1466,26 @@ def test_five_videos_in_one_album_delete_and_ban_sender(env, run):
         deleted_ids.update(call.args[1])
     assert set(range(1, 6)).issubset(deleted_ids)
     assert any(row["event_type"] == "ban" for row in run(env.store.recent_events(G, 90, 20)))
+
+
+
+@pytest.mark.parametrize("origin", [
+    {"type": "hidden_user", "sender_user_name": "Florin Marius", "date": 0},
+    {"type": "user", "sender_user": user(777), "date": 0},
+])
+def test_forward_attributed_to_florin_marius_bans_poster(env, run, origin):
+    posting_member(env, run, 90)
+    upd = Update.de_json({"update_id": 990, "message": {
+        "message_id": 990, "date": 0, "from": user(90),
+        "chat": {"id": G, "type": "supergroup"},
+        "forward_origin": origin,
+        "text": "Mesaj retransmis",
+    }}, None)
+
+    run(bot.on_group_message(upd, env.ctx))
+
+    env.bot.ban_chat_member.assert_awaited_once_with(G, 90, revoke_messages=True)
+    env.bot.delete_messages.assert_awaited()
+    events = run(env.store.recent_events(G, 90, 20))
+    assert any(row["event_type"] == "ban" and "Florin Marius" in row["reason"]
+               for row in events)

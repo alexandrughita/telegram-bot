@@ -6,7 +6,6 @@ minutes; each call keeps the service awake and asks `due` whether it is time to 
 import html
 import logging
 import random
-import urllib.parse
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -229,9 +228,6 @@ def profile_url(profile):
     return f"{SITE}{profile.path}?{TRACKING}"
 
 
-def profile_og_image_url(profile):
-    source = urllib.parse.quote(profile.photo, safe="")
-    return f"{SITE}/api/og-image?src={source}&v=2"
 
 
 def profile_caption(kind, profile):

@@ -1445,3 +1445,24 @@ def test_profil_asks_the_site_for_the_linked_profile(env, run, monkeypatch):
     assert params == {"telegram_id": "50"} and headers == {"Authorization": "Bearer k"}
     text = env.bot.send_message.call_args.kwargs["text"]
     assert "Status: Activ" in text and "https://www.approape.ro/escorte/ana" in text
+
+
+
+def test_five_videos_in_one_album_delete_and_ban_sender(env, run):
+    posting_member(env, run, 90)
+    for mid in range(1, 6):
+        message(
+            env, run, 90, mid=mid, media_group_id="video-album-1",
+            video={
+                "file_id": f"video-{mid}", "file_unique_id": f"video-unique-{mid}",
+                "width": 640, "height": 360, "duration": 10,
+            },
+        )
+
+    env.bot.ban_chat_member.assert_awaited_once_with(G, 90, revoke_messages=True)
+    env.bot.delete_messages.assert_awaited()
+    deleted_ids = set()
+    for call in env.bot.delete_messages.await_args_list:
+        deleted_ids.update(call.args[1])
+    assert set(range(1, 6)).issubset(deleted_ids)
+    assert any(row["action"] == "ban" for row in run(env.store.events(G, 90)))

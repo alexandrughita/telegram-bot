@@ -1471,7 +1471,7 @@ def test_five_videos_in_one_album_delete_and_ban_sender(env, run):
 
 @pytest.mark.parametrize("origin", [
     {"type": "hidden_user", "sender_user_name": "Florin Marius", "date": 0},
-    {"type": "user", "sender_user": user(777), "date": 0},
+    {"type": "user", "sender_user": {"id": 777, "is_bot": false, "first_name": "Florin", "last_name": "Marius"}, "date": 0},
 ])
 def test_forward_attributed_to_florin_marius_bans_poster(env, run, origin):
     posting_member(env, run, 90)
